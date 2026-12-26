@@ -1,5 +1,10 @@
 # Fallout 4 (PC 1.10.163) on Direct3D 12 with ray tracing
 
+[![Fallout 4: original vs ray traced, side by side](https://img.youtube.com/vi/HeRGV1puz4U/maxresdefault.jpg)](https://youtu.be/HeRGV1puz4U)
+
+
+*Original (left) and ray traced with DLSS Quality (right), same walk, 4K. Click to watch.*
+
 This tree is the [f4_decomp](https://github.com/momusdigital/f4_decomp) decompilation of Fallout 4 (at its commit
 `00cee10bb6d00c76f442f3a86f49d6588ce77835`) with a new renderer back end. The game's Direct3D 11 calls are carried
 out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and on top of that:
