@@ -3460,6 +3460,9 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
+"?DAT_146541f88@@3IA":"0x146541f88",
 "??0BSFixedString@@QEAA@PEBD@Z":"0x141b41d40",
 "??_C@_04LNMFFOBE@BTED?$AA@":"0x142ceb9d0",
 "?ApplyConstantGroupVSPS@Renderer@BSGraphics@@QEAAXPEAVConstantGroup@2@0W4ConstantGroupLevel@2@@Z":"0x142801b10",
@@ -122977,6 +122980,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??_C@_08BJBNCLEO@?$CFs?5?$CFs?5?$CFu?$AA@":"0x142c65f28",
 "?DAT_1436dba8c@f4m_140218210@@3MA":"0x1436dba8c",
 "?DAT_1436dbea0@f4m_140218210@@3MA":"0x1436dbea0",
@@ -142313,6 +142318,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??0MovementMessageFreezeDirection@f4m_140283b00@@QEAA@IM@Z":"0x1424f5f30",
 "??1MovementMessageFreezeDirection@f4m_140283b00@@UEAA@XZ":"0x1424f5f60",
 "?CheckIdleState@MovementHandlerAgentPlayerControls@f4m_140283b00@@AEAA_NXZ":"0x140284cb0",

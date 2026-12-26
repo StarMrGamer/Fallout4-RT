@@ -1,119 +1,165 @@
-# Fallout 4 decompilation
+# Fallout 4 (PC 1.10.163) on Direct3D 12 with ray tracing
 
-The decompilation of Fallout 4 for PC (version 1.10.163): C++ source code rebuilt function by function from the game's executable. Built with the
-compilers the game was built with, every function listed in `build/units/` compiles to the same machine code as the original.
+This tree is the [f4_decomp](https://github.com/momusdigital/f4_decomp) decompilation of Fallout 4 (at its commit
+`00cee10bb6d00c76f442f3a86f49d6588ce77835`) with a new renderer back end. The game's Direct3D 11 calls are carried
+out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and on top of that:
 
-The project was run on [f4decomp.com](https://f4decomp.com), after the same work on Fallout: New Vegas (`fnv_decomp`) and Fallout 3 (`f3_decomp`).
+- ray-traced sun shadows, lamp shadows, one bounce of indirect light and sun shafts (DXR 1.1 ray queries); metal
+  reflections, which are off by default;
+- DLSS Super Resolution and Ray Reconstruction, NVIDIA Reflex, HDR10 output;
+- GGX highlights in the deferred lights;
+- work against hitches: pooled video memory and acceleration structures, scene work off the main thread, a pipeline
+  cache, shorter loads;
+- fixes for running above 60 frames a second and under a render scale (timer, loading screens, Pip-Boy, pause menu,
+  VATS, sun glare);
+- our settings as rows in the game's own Settings > Display menu.
 
-- **What it is for.** Research, modding and game preservation.
-- **Not a way around buying the game.** It is not meant to replace owning the game and must not be used to play or share it without a copy of your own.
-- **Source code only.** It contains no game files, no assets, no executables and nothing you can play.
-- **You need the game.** To compare anything here you need your own copy of Fallout 4 for PC, version 1.10.163 (see [What you need](#what-you-need)).
-- **Public domain (CC0).** The contributors' own work here is dedicated to the public domain under CC0 1.0. That covers only what the contributors
-  wrote, never the game itself; see [Legal](#legal).
+`docs\port\CHANGES.md` describes every change: what, how and why. `docs\release\RELEASE_NOTES_1.0.md` is the short
+form: what 1.0 is, how to install it, the Display rows, known issues, how to go back.
 
-## Status
+**Source only.** There are no game files, no executables, no shader bytecode and no third-party SDK files here. You
+need your own copy of the game, and you build your own executable from it. Read upstream's README
+(`README_f4_decomp.md`) first: everything it says about what the decompilation is, and is not, applies here too.
+Read `LICENSE-f4rhi.md` for what is licensed and what is not.
 
-- Functions matched: 273,058 of 273,101.
-- Bytes matched: 39,782,651 of 39,784,765.
-- Listed in this repository: 269,826 functions in 27,037 files. The others in the count are small pieces the compiler makes from their parent
-  function (cleanup code and thunks) and have no source of their own.
+**State.** Developed and measured on one machine (RTX 5090, 3840 x 2160, Windows 11). The fallbacks for other
+hardware described below are in the code but have not been run on such hardware.
 
-The 43 functions still missing are pieces nobody has been able to write as normal source, mostly linker stubs and code from Microsoft's runtime library.
+## What changed against f4_decomp
 
-"Matched" means the code bytes are the game's and every call and data reference leads to the same address. The comparison also checks the
-exception-handling data and counts it apart: about 1,200 functions have the game's code but describe their cleanup slightly differently.
+| Part | What |
+|---|---|
+| `rhi\` | the renderer module and its offline tests (new) |
+| `devtools\` | build, test and shader tools (new) |
+| `docs\` | the write-up and the design documents (new) |
+| `include\f4rhi_*.h` | small headers the game side uses to reach the module (new) |
+| `src\` | files of the game edited: each edit looks an export of `f4rhi.dll` up and does what the game did when the module or the export is missing |
+| `build\units\` | unit lists: the addresses of the names those edits refer to |
+| `README.md`, `LICENSE-f4rhi.md`, `.gitignore` | ours; upstream's README is `README_f4_decomp.md`, upstream's `LICENSE` is untouched |
 
-**It runs.** [f4_decomp_exe](https://github.com/momusdigital/f4_decomp_exe) links all of this source into one image, checks each function again, and builds an
-executable from your own copy of the game that runs these functions in place of the game's code. The game's data stays your own copy's.
-
-**It does not read like the original source yet.** Most functions were matched on their own, so each sits in a namespace named after its address
-(`f4m_<address>`) with its own copy of the types it uses, and those copies can disagree. Many names are placeholders (`FUN_<address>`). Turning them into
-shared headers, real names and the original file layout is the largest piece of work left, and a good place to help.
+With `f4rhi.dll` deleted from the game folder, the rebuilt executable is the game as it was, on Direct3D 11. The same
+changes without the upstream source exist as a change set (made by `devtools\make_patchset.ps1`; its `MANIFEST.txt`
+lists every path).
 
 ## What you need
 
-1. **The game.** A legally owned copy of Fallout 4 for PC.
-2. **The 1.10.163 executable from that copy, with plain code.** The comparison checks it against a few fingerprints first and runs on nothing else.
-   This repository does not supply the executable, any part of it, or any way to produce it. Never share yours.
-3. **Python 3.10 or newer** and **7-Zip**.
-4. **Microsoft's compilers**, from Microsoft's own packages. None of them is included here. Each script unpacks one without installing anything and
-   says at its top which file to download:
+Nothing in this list is supplied here; each is obtained from its owner under its own licence.
 
-   | Compiler | Used for | Script | Variable |
-   |---|---|---|---|
-   | Visual C++ 2012 Update 5 | the game | `tools/get_vs2012.py` | `F4_MSVC_ROOT` |
-   | Visual C++ 2010 | libpng, PCRE, expat | `tools/get_vs2010.py` | `F4_MSVC2010_ROOT` |
-   | Visual C++ 2008 SP1 | NVIDIA's nvapi | `tools/get_vs2008.py` | `F4_MSVC2008_ROOT` |
-   | Visual C++ 2005 SP1 | DirectX audio objects | `tools/get_vs2005.py` | `F4_MSVC2005_ROOT` |
+| What | Where from | Where it goes |
+|---|---|---|
+| **Fallout 4 for PC**, legally owned, and its **1.10.163 executable with plain code** | your own copy, as upstream's README describes. This repository does not supply the executable, any part of it, or any way to produce it. | the image is read by the build (`-Image`); it is never changed |
+| **Windows 10 or 11, 64-bit**; a graphics card with DXR 1.1 for ray tracing; an NVIDIA RTX card for DLSS, Ray Reconstruction and Reflex. Minimum and recommended systems: `docs\port\system_requirements.md` | | |
+| **Visual Studio 2022** with the C++ x64 tools and a Windows SDK that has `dxc.exe` and `fxc.exe` | Microsoft | installed |
+| **Python 3.10+**, **7-Zip**, **Git** | | on the path |
+| **Visual C++ 2012 Update 5** (and 2010, 2008, 2005 for a few files) | Microsoft's own packages, unpacked by upstream's `tools\get_vs2012.py` and its siblings | anywhere; set `F4_MSVC_ROOT`, `F4_MSVC2010_ROOT`, `F4_MSVC2008_ROOT`, `F4_MSVC2005_ROOT` |
+| **f4_decomp_exe** at commit `c0adbd16c1ca681fd4d9cc7bfd938c6441591c36` (builds the executable; a separate project under its own terms) | `git clone https://github.com/momusdigital/f4_decomp_exe f4_decomp_exe-main` in the root of this tree, then `git -C f4_decomp_exe-main checkout c0adbd16c1ca681fd4d9cc7bfd938c6441591c36` | `f4_decomp_exe-main\` (ignored by git here; its `decomp` submodule is not needed) |
+| **NVIDIA DLSS SDK**: headers and the `nvsdk_ngx` library for the build; `nvngx_dlss.dll` and `nvngx_dlssd.dll` to run | NVIDIA (github.com/NVIDIA/DLSS), under the DLSS SDK licence | SDK folder: `rhi\build.ps1 -Dlss <folder>`; the two DLLs: beside `Fallout4.exe` |
+| **NvAPI** (optional, for Reflex) | NVIDIA (github.com/NVIDIA/nvapi) | `rhi\build.ps1 -Nvapi <folder>`. Without it the module builds and reports Reflex unavailable. |
+| **NRD** and **MathLib** (optional; an alternative denoiser that is off by default) | NVIDIA (github.com/NVIDIA-RTX) | `rhi\build.ps1 -Nrd -NrdSdk <folder> -NrdLib <folder>`; `rhi\rt\nrd\prepare.ps1` says how |
+| **Direct3D 12 Agility SDK** | **not needed.** The renderer uses nothing newer than DXR 1.1, which Windows' own Direct3D 12 has. `devtools\add_d3d12_exports.py` exists only to load the debug layer from `<game folder>\D3D12\` on a development machine; do not run it on an executable you play with. | - |
 
-   On Linux and macOS the compilers run under Wine; `F4_MSVC_PREFIX` names the Wine prefix to use.
+RTXDI is not used by the build (the ReSTIR pass here is our own code).
 
-## Build and compare
+## Build
 
-    python3 tools/build_and_match.py --image /path/to/your/Fallout4.exe
+All commands from the root of the tree, in PowerShell. Several scripts have defaults that are the paths of the
+machine they were written on; pass the parameters shown.
 
-Every file is compiled and every function compared. `--only TEXT` takes the files whose path contains the text, `--every K` every Kth file,
-`--jobs N` sets how many compile at once, and `--out results.json` writes the results (names, addresses and counts, never bytes of your executable).
-This gives you object files to compare. To build an executable, use [f4_decomp_exe](https://github.com/momusdigital/f4_decomp_exe).
+1. **The module.**
 
-## Contributing
+   ```powershell
+   .\rhi\build.ps1 -Dlss <DLSS SDK folder> -Nvapi <NvAPI folder>     # -> rhi\out\f4rhi.dll
+   ```
 
-Open a pull request. An automatic check compiles every unit your change can affect twice, once from `main` and once with the change, and compares
-each function: its code, where its references lead, and its exception data. It needs no part of the game, and it passes when every function
-stays the same.
+   The GGX step inside it (`rhi\lighting\make_table.ps1`) compiles our replacement shaders with `fxc` and needs no
+   game files.
 
-- **Good changes:** better names, types and comments, shared headers in place of a file's own copy of a type, and functions moved to the file they
-  came from. When a name changes, change it in the unit's entry in `build/units/` too: the entry holds the compiler's decorated names.
-- **What a change may touch:** `src/`, `include/`, `build/units/*.json` and Markdown files. Every function keeps its address and size and stays listed
-  once. Anything else needs a maintainer.
-- **Never include** any part of the game: no executable, no bytes or listings from it, no assets.
+2. **The executable.**
 
-To run the same check yourself, on two clean checkouts of the repository (`base` at `main`, `head` with your change) and a third clone to build in:
+   ```powershell
+   powershell -File devtools\build_custom.ps1 -Image <your plain-code Fallout4.exe> -Worktree <a scratch folder that does not exist yet> -Base 00cee10bb6d00c76f442f3a86f49d6588ce77835
+   ```
 
-    python3 tools/compare_builds.py plan base head --out plan.json
-    python3 tools/compare_builds.py shard clone --plan plan.json --shard 0 --out result.json
-    python3 tools/compare_builds.py report --plan plan.json result.json
+   `-Base` names the unedited upstream source the edits are measured against (in this tree: the upstream commit, the
+   parent of the one commit that added our work). The scratch folder is reset and cleaned by the script every time:
+   never point it at a folder with work in it. The result is `f4_decomp_exe-main\.local\Fallout4_custom.exe`. It
+   contains the game's code: **never share it.**
 
-The clone must have both commits. A large plan has more than one shard: run each, and give all the results to `report`.
+3. **Optional: the DXIL shader package** (the game's shaders rebuilt with `dxc`; without it the game's own shaders are
+   used and nothing else changes): `devtools\shaders\README.md`. Its output is made from your game data and stays on
+   your machine.
+4. **Optional, after installing: the grass file** for the Display row "Grass distance" (without it the grass keeps the
+   game's own distance and nothing else changes). Close the game and run, once:
 
-## Layout
+   ```powershell
+   powershell -File devtools\build_grass.ps1 -Folder <your Fallout 4 folder>
+   ```
 
-| Path | What it holds |
+   It opens the game in the background, visits the whole Commonwealth, writes `f4rhi_grass.bin` beside the executable
+   and closes the game: about 10 minutes, several hundred MB at most. It loads no save and makes none. One file serves
+   every distance in the menu; make it again only after installing a mod that changes grass or landscape. It is made
+   from your game data: do not share it.
+
+## Install
+
+Copy into your Fallout 4 folder (keep a copy of the original `Fallout4.exe`):
+
+| File | From |
 |---|---|
-| `src/f4staging/` | Functions grouped by address and compiler options, not yet in the file they came from. |
-| `src/f4global/` | Functions that compile as ordinary source, one per file. |
-| `src/vs2008/`, `src/vs2010/` | Library code the game's makers built with older compilers. |
-| `include/` | Shared headers. |
-| `third_party/` | zlib 1.2.7, unmodified, under its own licence. |
-| `build/units/` | The build recipe: for each file its compiler, options, functions (address, name, size) and the address of every name it refers to. |
-| `build/image_check.json` | SHA-256 fingerprints of a few functions. |
-| `tools/` | The compiler wrapper, the scripts that fetch the compilers, the comparison with the game and the check on pull requests. |
-| `.github/` | The automatic check on pull requests. |
+| `Fallout4.exe` | `f4_decomp_exe-main\.local\Fallout4_custom.exe`, renamed |
+| `f4rhi.dll` | `rhi\out\` |
+| `nvngx_dlss.dll`, `nvngx_dlssd.dll` | the DLSS SDK (NVIDIA cards) |
+| `f4rhi_shaders.bin` | step 3, if you made it |
+| `f4rhi_grass.bin` | step 4 writes it there |
 
-A comment `// src:` says where a name came from.
+To go back: put the original `Fallout4.exe` back and delete `f4rhi.dll`.
 
-## Credits
+## Run and settings
 
-This was a community effort, coordinated on [f4decomp.com](https://f4decomp.com). Contributors who chose to be named are listed in `CREDITS.md`.
+Start the game as usual (the launcher or `Fallout4.exe`). Nothing has to be set: the module starts in its play
+configuration (native Direct3D 12, ray-traced shadows and lights, DLSS quality with Ray Reconstruction, HDR where the
+display has it on, Reflex). Ray-traced reflections are off; the Display row "Reflections" switches them on.
 
-## Legal
+- **Settings > Display** in the game shows our rows. Rows marked "(restart)" take effect at the next start. Choices
+  are saved in `f4rhi.ini` beside `f4rhi.dll`; delete the file to return to the defaults.
+- Every setting is also an environment variable of the same name (`F4RHI_DLSS=balanced`), which wins over the file.
+  `docs\port\release_defaults.md` lists the defaults; `docs\port\integration_switches.md` and section 4 of
+  `docs\port\CHANGES.md` list every switch.
+- `F4RHI_DEFAULTS=0` starts with everything off; `F4RHI_MODE=dx11` runs the original renderer through the module.
+- The first run compiles pipelines as things are first seen and stutters for it; they are kept in
+  `f4rhi_pipelines.bin*` beside the executable for the next run.
+- Set the game itself to borderless at your display's resolution.
 
-Fallout, Fallout 4, Bethesda, Bethesda Softworks, Bethesda Game Studios and ZeniMax are trademarks or registered trademarks of ZeniMax Media Inc.,
-a Microsoft company, in the U.S. and/or other countries. The libraries linked into the game belong to their owners, among them Havok (Microsoft),
-Scaleform GFx (Autodesk) and nvapi (NVIDIA). libpng, PCRE, expat and zlib are under their own licences, not CC0, and their notices stay with their
-code. All other trademarks belong to their respective holders. This project is not affiliated with or endorsed by any of them.
+## When something is wrong
 
-### Licence: CC0 1.0
+`f4rhi.log` beside `f4rhi.dll` is written anew at every start. Its first lines say which mode, adapter and options
+are in effect, and every fallback says why in a sentence:
 
-The contributors dedicate their own work in this repository to the public domain under CC0 1.0 Universal: the reconstructed source as they wrote it,
-the names, comments and documentation, the build recipe and the tools. The full text is in `LICENSE`. By opening a pull request you dedicate your
-contribution under the same terms.
+| Machine | What happens |
+|---|---|
+| No Direct3D 12 | one message box (shown once), then the original Direct3D 11 renderer; `native mode failed` in the log |
+| Direct3D 12 without DXR 1.1 | the game's own shadows and lights; the log says the ray view could not be made |
+| No DLSS (not an NVIDIA card, or the DLL missing) | full resolution with the game's own anti-aliasing; `DLSS: ...` |
+| No Ray Reconstruction DLL | DLSS Super Resolution with our own denoisers |
+| Display without HDR, or HDR off in Windows | SDR; `HDR output: off: ...` |
 
-CC0 covers only what the contributors could give. It grants no rights in Fallout 4, its code, its data or its assets, in the libraries linked into
-it, or in any trademark: those stay with their owners.
+Only a person can check the Pip-Boy, VATS, the pause menu, scopes and workbenches; no test of ours sends input to the
+game. Section 5 of `docs\port\CHANGES.md` lists what is known and open.
 
-### Takedown requests
+## Tests
 
-If you hold rights in this material and want something changed or removed, write to contact@f4decomp.com. We will respond promptly and comply. We
-will not contest a takedown request from a rights holder.
+Offline, without the game: `rhi\test_native.ps1` (the Direct3D 11 layer), `rhi\rt\test\build.ps1 -Run` (the
+ray-traced passes), `rhi\rt\test\build_rr.ps1 -Run` (Ray Reconstruction), and one script per feature folder. Several
+need an NVIDIA card; some need files made from your game data in `.local\`.
+
+## Licence
+
+- Our work (`rhi\`, `devtools\`, `docs\`, `include\f4rhi_*.h`, our edits): MIT, `LICENSE-f4rhi.md`. Read its NOTICE.
+- The f4_decomp source and tools: CC0 1.0 (`LICENSE`), as upstream states and with the limits upstream states: CC0
+  grants no rights in Fallout 4, its code, its data, the libraries linked into it, or any trademark.
+- `third_party\zlib-1.2.7`: the zlib licence.
+- NVIDIA's SDKs, Microsoft's compilers and SDKs, f4_decomp_exe: not included; theirs.
+
+Fallout, Fallout 4, Bethesda and ZeniMax are trademarks of ZeniMax Media Inc. This project is not affiliated with or
+endorsed by them. Takedown requests for the decompiled source go to upstream's contact in `README_f4_decomp.md`; for
+what this project added, open an issue on the repository this tree is published in.

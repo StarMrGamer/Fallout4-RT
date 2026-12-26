@@ -9,6 +9,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "BSIntrusiveRefCounted.h"
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x140283b00
 #pragma push_macro("NIPOINT3A_SPECIAL_MEMBERS")
@@ -280,7 +281,8 @@ void MovementHandlerAgentPlayerControls::UpdateSmallDelta(MovementHandlerAgentUp
     if (pFilter && pFilter->AllowLargeDelta() && !pFilter->IsRunning()) {
       float walkSpeed = MovementUtils::DenormalizeSpeed(DAT_142c4b1ac, maxSpeeds, false);
       if (normalizedInput.fMovementSpeed == 0.0f && DelayRunToWalkTime > 0.0f)
-        DelayRunToWalkTime *= 0.5f;
+        // F4RHI: halved every update; with F4RHI_FT_FACTORS, halved every 1/60 s
+        DelayRunToWalkTime *= (F4RHI_FrameTime() & F4RHI_FT_FACTORS) != 0 ? F4RHI_Pow(0.5f, F4RHI_Frames(arUpdateData.pContext->fDeltaTime)) : 0.5f;
       if (normalizedInput.fMovementSpeed < DAT_142c4b1ac && previousFrameData.fMovementSpeed > walkSpeed) {
         if (DelayRunToWalkTime > 0.0f) {
           speed = previousFrameData.fMovementSpeed;

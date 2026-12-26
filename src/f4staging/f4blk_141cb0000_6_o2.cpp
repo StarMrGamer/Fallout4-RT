@@ -42,7 +42,7 @@ struct BlockPrefix_141cb60b0
 static inline Block_141cb60b0* NextBlock_141cb60b0(Allocator_141cb60b0* allocator, Block_141cb60b0* block, uint64_t header)
 {
     uint8_t* end = reinterpret_cast<uint8_t*>(block) + (header & 0x3fffffffffffffffULL) + 0x10;
-    return end < allocator->heapBase + 0x2000000 ? reinterpret_cast<Block_141cb60b0*>(end) : 0;
+    return end < allocator->heapBase + 0x8000000 /* F4RHI: 128 MB, see 0x141cb26c0 */ ? reinterpret_cast<Block_141cb60b0*>(end) : 0;
 }
 
 // src: PC_PDB_2019 0x141cb60b0

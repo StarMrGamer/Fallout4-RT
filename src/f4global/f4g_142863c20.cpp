@@ -1200,6 +1200,9 @@ inline float FastSqrt(float square) {
 
 inline float Lerp(float from, float to, float t) { return (to - from) * t + from; }
 inline float WindTime() { return DAT_146721bac * 0.0016666667f * 6.28318f; }
+// F4RHI: motion-vector corrections (include/f4rhi_mv.h); the renderer's frame counter, incremented in Renderer::Begin
+#include "f4rhi_mv.h"   // F4RHI: F4RHI_Mv() (f4rhi.dll, switch F4RHI_MV: motion-vector corrections); 0 without the DLL
+extern unsigned int DAT_146541f88;
 inline void SetWindParams(float* out) {
     out[0] = DAT_146721ad8 * 300.0f;
     out[1] = DAT_1438c5098 * 300.0f;
@@ -1562,6 +1565,9 @@ void BSDFPrePassShader::SetupGeometry(BSRenderPass* apCurrentPass) {
         out[3] = WindTime();
         if (tree)
             tree->previousWindTime = out[3];
+        // F4RHI: last frame's wind time instead of the last draw's (docs/port/CHANGES.md 3.10; dev notes motion_vectors.md 5.1)
+        if (F4RHI_Mv() & F4RHI_MV_WIND)
+            out[2] = F4RHI_MvPreviousWind(DAT_146541f88, out[3]);
         if (DAT_146732e10->offsets[7] != 255) {
             const float distance = tree ? FastSqrt(tree->distanceSquared) : 0.0f;
             const float begin = DAT_146721bfc, end = DAT_146721c00;
@@ -1584,8 +1590,12 @@ void BSDFPrePassShader::SetupGeometry(BSRenderPass* apCurrentPass) {
     }
     if (features & 0x80) {
         BSGrassShaderProperty* grass = static_cast<BSGrassShaderProperty*>(apCurrentPass->pShaderProperty);
-        const float time = WindTime() * grass->windScale, previousTime = grass->windTime;
+        const float time = WindTime() * grass->windScale;
+        float previousTime = grass->windTime;
         grass->windTime = time;
+        // F4RHI: as for trees above
+        if (F4RHI_Mv() & F4RHI_MV_WIND)
+            previousTime = F4RHI_MvPreviousWind(DAT_146541f88, WindTime()) * grass->windScale;
         if (features & 1) {
             float* out = VS(vertex, 16);
             out[0] = DAT_146721ad4;

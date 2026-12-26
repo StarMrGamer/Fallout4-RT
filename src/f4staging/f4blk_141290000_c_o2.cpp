@@ -2,6 +2,7 @@
 // into their original files: standards Q8).
 #include "f4_common.h"
 #include <intrin.h>
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x14129c010
 namespace f4m_14129c010 {
@@ -391,7 +392,9 @@ void OnMouseMoveEvent(LockpickingMenuInputView* input, LockpickMouseMoveEvent* e
     if (!input->busy) {
         if (event->GetUserEvent()->data == DAT_145adbee8.data) {
             FUN_14129e2c0(reinterpret_cast<LockpickingMenu*>(reinterpret_cast<char*>(input) - 0x10),
-                          (float)event->mouseInputX * DAT_143808790 * DAT_145b5b6d4);
+                          // F4RHI: mouse counts are already per frame; times the frame time, the pick turns less per
+                          // count the higher the frame rate. With F4RHI_FT_INPUT: the 1/60 s frame's factor.
+                          (float)event->mouseInputX * DAT_143808790 * ((F4RHI_FrameTime() & F4RHI_FT_INPUT) != 0 ? 1.0f / 60.0f : DAT_145b5b6d4));
         }
     }
     event->handled = 2;

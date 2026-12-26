@@ -29,6 +29,27 @@ extern "C" uint32_t DAT_145a54568;
 extern "C" uint32_t DAT_145a5456c;
 extern "C" uint32_t DAT_145a54570;
 
+// F4RHI: the LOD switch distances (F4RHI_LODDIST, F4RHI_LODDIST_TERRAIN; f4rhi.dll, rhi\sun\lodcasters.inl). The table
+// below is filled again from the ini settings at every terrain update, so the DLL is handed the filled table each time
+// (six floats from 0x145a54550: the three level distances squared, the maximum and tree distances squared, the split
+// multiplier) and scales what its switches say. Looked up once; no DLL or no such export: nothing, as before. No ini
+// setting is written.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_LodDistances_t(float* settings);
+static void F4RHI_LodDistances()
+{
+    static F4RHI_LodDistances_t* s_pScale = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pScale = reinterpret_cast<F4RHI_LodDistances_t*>(GetProcAddress(hrhi, "F4RHI_LodDistances"));
+        s_bLooked = true;
+    }
+    if (s_pScale)
+        s_pScale(&DAT_145a54550);
+}
 // Fills the derived float table from the source values, squaring five of
 // them and copying the remaining settings.  src: reasoned name
 void InitGlobals()
@@ -52,6 +73,8 @@ void InitGlobals()
     DAT_145a54560 = e * e;
 
     DAT_145a54564 = DAT_1437498a0;
+
+    F4RHI_LodDistances();   // F4RHI: see above; nothing without f4rhi.dll
 }
 }   // namespace f4m_1407c7070
 

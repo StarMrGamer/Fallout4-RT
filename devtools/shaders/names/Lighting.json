@@ -1,0 +1,378 @@
+{
+ "family": "Lighting",
+ "notes": "The forward lighting shader; only 18 vertex and 18 pixel records ship. Pixel: index 28 in group 0; 19, 21, 27 in group 1; the rest in group 2. Vertex: 5 in group 1, the rest in group 2. Sizes of arrays from GetSize 0x1428bd730 (pixel 0 and 1: 6 rows, 4: 3 rows, 16: 12 rows). Vertex id = technique & 0x3f0f (0x1428bda90); pixel id = technique | 1, bit 2 cleared unless bit 4 (0x1428bdac0). The exe has no sampler name table for this class: texture names come from the slots SetupMaterial / SetupTechnique bind. Named by the engine but in no shipped table: vertex 2 Bones, 4 LandBlendParams, 7 IndexScale, 8 HighDetailRange, 9 TextureProj, 10 LeftEyeCenter, 11 RightEyeCenter, 12 WorldMapOverlayParameters; pixel 4, 5, 9, 10, 11, 12, 15, 18, 20, 22-26.",
+ "idBits": {
+  "0x1": "VC",
+  "0x2": "SKINNED",
+  "0x4": "MODELSPACENORMALS",
+  "0x8": "PROJECTED_UV",
+  "0x10": "ANISO_LIGHTING",
+  "0x20": "PIPBOY_SCREEN",
+  "0x40": "GRADIENT_REMAP",
+  "0x80": "MENU_SCREEN",
+  "0x3f00": "kind = (id >> 8) & 0x3f: 1 ENVMAP, 2 GLOWMAP, 3 PARALLAX, 4 FACE, 5 SKIN_TINT, 6 HAIR, 7 PARALLAX_OCC, 9 LODLANDSCAPE, 11 MULTI_LAYER_PARALLAX, 12 TREE_ANIM, 13 LODOBJECTS, 14 MULTI_INDEX + SPARKLE, 15 LODOBJECTSHD, 16 EYE, 17 CLOUD, 18 LODLANDSCAPE + NOISE"
+ },
+ "idBitsEvidence": "define list builder 0x1428bd7f0",
+ "cbuffers": {
+  "vs": {
+   "b1": {
+    "name": "PerMaterial",
+    "group": 1,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253)",
+    "members": [
+     {
+      "index": 5,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "TexcoordOffsetUV",
+        "source": "engine",
+        "evidence": "uv offset"
+       },
+       {
+        "comps": "zw",
+        "name": "TexcoordScaleUV",
+        "source": "engine",
+        "evidence": "uv scale"
+       }
+      ],
+      "name": "TexcoordOffset",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428bd460 index 5; BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253)"
+     }
+    ]
+   },
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)",
+    "members": [
+     {
+      "index": 0,
+      "name": "WorldViewProj",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428bd460 index 0; GeometrySetupConstantWorldViewProj 0x14289e900"
+     },
+     {
+      "index": 1,
+      "name": "World",
+      "type": "float3x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428bd460 index 1; GeometrySetupConstantWorld 0x14289ea10. Three rows: EyePosition sits on the fourth"
+     },
+     {
+      "index": 3,
+      "name": "EyePosition",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428bd460 index 3; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     },
+     {
+      "index": 6,
+      "name": "TreeParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428bd460 index 6; TechniqueSetupConstantTreeParams 0x14289fe40"
+     }
+    ]
+   }
+  },
+  "ps": {
+   "b0": {
+    "name": "PerTechnique",
+    "group": 0,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSLightingShader::SetupTechnique 0x14289ce40 (f4blk_142890000_c_o2.cpp)",
+    "members": [
+     {
+      "index": 28,
+      "name": "MenuScreenParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 28; BSLightingShader::SetupTechnique 0x14289ce40 (f4blk_142890000_c_o2.cpp)"
+     }
+    ]
+   },
+   "b1": {
+    "name": "PerMaterial",
+    "group": 1,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253)",
+    "members": [
+     {
+      "index": 21,
+      "name": "TintColor",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 21; BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253)"
+     },
+     {
+      "index": 19,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "EnvmapScale",
+        "source": "engine",
+        "evidence": "envmap scale"
+       },
+       {
+        "comps": "y",
+        "name": "EnvmapHasMask",
+        "source": "engine",
+        "evidence": "1 when an envmap mask texture is bound"
+       }
+      ],
+      "name": "EnvmapData",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 19; BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253)"
+     },
+     {
+      "index": 27,
+      "name": "LightingEffectParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 27; BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) writes x, y"
+     }
+    ]
+   },
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)",
+    "members": [
+     {
+      "index": 2,
+      "name": "DirLightDirection",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 2; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     },
+     {
+      "index": 3,
+      "name": "DirLightColor",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 3; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     },
+     {
+      "index": 6,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "ForcedDarkness",
+        "source": "engine",
+        "evidence": "forced darkness"
+       },
+       {
+        "comps": "z",
+        "name": "MaterialAlpha",
+        "source": "engine",
+        "evidence": "material alpha * fade"
+       }
+      ],
+      "name": "MaterialData",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 6; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     },
+     {
+      "index": 8,
+      "comps": "x",
+      "name": "AlphaTestRef",
+      "type": "float",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 8; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238); table offset 12 = row 3.x"
+     },
+     {
+      "index": 7,
+      "comps": "xyz",
+      "name": "EmitColor",
+      "type": "float3",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 7; MaterialSetupConstantEmit 0x14289fb40; table offset 13 = row 3.yzw"
+     },
+     {
+      "index": 13,
+      "name": "ShadowLightCounts",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 13; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     },
+     {
+      "index": 14,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "SpecularPower",
+        "source": "engine",
+        "evidence": "specular power"
+       },
+       {
+        "comps": "y",
+        "name": "SpecularRolloff",
+        "source": "engine",
+        "evidence": "rolloff"
+       }
+      ],
+      "name": "SpecularParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 14; MaterialSetupConstantSpecular 0x14289fa10"
+     },
+     {
+      "index": 0,
+      "rows": 6,
+      "dynamic": true,
+      "name": "PointLightPosition",
+      "type": "float4[6]",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 0; GetSize 6; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238); read with a computed row"
+     },
+     {
+      "index": 1,
+      "rows": 6,
+      "dynamic": true,
+      "name": "PointLightColor",
+      "type": "float4[6]",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 1; GetSize 6; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     },
+     {
+      "index": 16,
+      "rows": 12,
+      "dynamic": true,
+      "name": "DirShadowMapProj",
+      "type": "float4[12]",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 16; GetSize 12; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     },
+     {
+      "index": 17,
+      "name": "SplitDistances",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428bd5a0 index 17; BSLightingShader::SetupGeometry 0x14289dd10 (f4blk_142890000_d_f2.cpp:238)"
+     }
+    ]
+   }
+  }
+ },
+ "textures": {
+  "ps": {
+   "t0": {
+    "name": "tDiffuse",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) binds the material diffuse texture to slot 0"
+   },
+   "t1": {
+    "name": "tNormal",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) slot 1: normal map"
+   },
+   "t2": {
+    "name": "tSmoothSpec",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) slot 2: smoothness / specular mask"
+   },
+   "t3": {
+    "name": "tHeight",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) slot 3: height map (parallax kinds)",
+    "unused": true
+   },
+   "t4": {
+    "name": "tEnvmap",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) slot 4: environment cube map (kind 1)"
+   },
+   "t5": {
+    "name": "tEnvmapMask",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) slot 5: environment mask",
+    "unused": true
+   },
+   "t6": {
+    "name": "tGlow",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) slot 6: glow map (kind 2)"
+   },
+   "t12": {
+    "name": "tScreen",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupTechnique 0x14289ce40 (f4blk_142890000_c_o2.cpp) binds render target 0x146721bd4 to slot 12 for the pipboy / menu screen ids"
+   },
+   "t14": {
+    "name": "tShadowMaps",
+    "source": "inferred",
+    "evidence": "2D array declared by every pixel shader and sampled with DirShadowMapProj coordinates; the binding call was not read"
+   },
+   "t15": {
+    "name": "tLookup",
+    "source": "engine",
+    "evidence": "BSLightingShader::SetupMaterial 0x14289d410 (f4blk_142890000_d_o2.cpp:253) slot 15: lookup texture (GRADIENT_REMAP, 0x40) / LOD noise"
+   }
+  }
+ },
+ "samplers": {
+  "ps": {
+   "s0": {
+    "name": "DiffuseSampler",
+    "source": "inferred",
+    "evidence": "pairs with t0; this class has no engine sampler names"
+   },
+   "s1": {
+    "name": "NormalSampler",
+    "source": "inferred",
+    "evidence": "pairs with t1"
+   },
+   "s2": {
+    "name": "SmoothSpecSampler",
+    "source": "inferred",
+    "evidence": "pairs with t2"
+   },
+   "s3": {
+    "name": "HeightSampler",
+    "source": "inferred",
+    "evidence": "pairs with t3",
+    "unused": true
+   },
+   "s4": {
+    "name": "EnvmapSampler",
+    "source": "inferred",
+    "evidence": "pairs with t4"
+   },
+   "s5": {
+    "name": "EnvmapMaskSampler",
+    "source": "inferred",
+    "evidence": "pairs with t5",
+    "unused": true
+   },
+   "s6": {
+    "name": "GlowSampler",
+    "source": "inferred",
+    "evidence": "pairs with t6"
+   },
+   "s12": {
+    "name": "ScreenSampler",
+    "source": "inferred",
+    "evidence": "pairs with t12"
+   },
+   "s14": {
+    "name": "ShadowMapsSampler",
+    "source": "inferred",
+    "evidence": "pairs with t14"
+   },
+   "s15": {
+    "name": "LookupSampler",
+    "source": "inferred",
+    "evidence": "pairs with t15"
+   }
+  }
+ }
+}

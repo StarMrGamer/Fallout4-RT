@@ -40069,6 +40069,10 @@
 }
 ],
 "symbols":{
+"__imp_QueryPerformanceCounter":"0x142c17120",
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
+"__imp_Sleep":"0x142c175b8",
 "?AdvanceMenus@UI@@QEAAXXZ":"0x142043530",
 "?Begin@Renderer@BSGraphics@@QEAAXI@Z":"0x141d0b420",
 "?DAT_1458d0880@@3PEAEEA":"0x1458d0880",
@@ -45377,6 +45381,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??DNiTransform@@QEBA?AV0@AEBV0@@Z":"0x1401a0d00",
 "?DAT_142c4a520@@3T__m128@@B":"0x142c4a520",
 "?DAT_1437925fc@@3MA":"0x1437925fc",

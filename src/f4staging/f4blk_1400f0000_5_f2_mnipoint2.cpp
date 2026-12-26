@@ -261,18 +261,45 @@ static inline bool SquareContains(int aiMinX, int aiMinY, int aiSize, int aiX, i
     return aiX >= aiMinX && aiX < aiMinX + aiSize && aiY >= aiMinY && aiY < aiMinY + aiSize;
 }
 
+// F4RHI: a probe, no change of behaviour. This function is the last job of a frame and the main thread waits for it; it
+// has no time check anywhere. When f4rhi.dll exports F4RHI_GameShift it is told where the function is (the stage
+// numbers are listed in rhi\hitch\game_load.inl), and with F4RHI_GAME_SHIFTLOG=<ms> the DLL writes the time of each
+// part of a shift. No DLL or no export: nothing. docs/port/CHANGES.md 3.12; dev notes hitches.md, "The game's share".
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_GameShift_t(int stage);
+static void F4RHI_ShiftStage(int stage)
+{
+    static F4RHI_GameShift_t* s_pShift = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pShift = reinterpret_cast<F4RHI_GameShift_t*>(GetProcAddress(hrhi, "F4RHI_GameShift"));
+            s_bLooked = true;
+        }
+    }
+    if (s_pShift)
+        s_pShift(stage);
+}
+
  // src: PC_PDB_2019 0x1400f5d60
 void TES::HandleQueuedLoadedAreaShift()
 {
     if (DAT_1458d08b1 || pGridCellA->HasPendingAttachDetach())
         DAT_1458d0aa8->Pause();
-    if (pGridCellA->HasPendingAttachDetach())
+    if (pGridCellA->HasPendingAttachDetach()) {
+        F4RHI_ShiftStage(8);   // F4RHI: probe
         pGridCellA->PerformQueuedCellAttachDetach(false);
-    else
+        F4RHI_ShiftStage(9);   // F4RHI: probe
+    } else
         ClearOldestBufferedExterior(true);
     if (DAT_1458d08b1) {
         bool bLoading = static_cast<bool>((DAT_145a73360->iGlobalFlags >> 1) & 1);
+        F4RHI_ShiftStage(0);   // F4RHI: probe, as are the calls below
         pGridCellA->PerformQueuedCellAttachDetach(true);
+        F4RHI_ShiftStage(1);   // F4RHI: probe
         if (iCurrentGridX == 0x7fffffff || iCurrentGridY == 0x7fffffff) {
             float fOne = DAT_142c48d60;
             {
@@ -335,6 +362,7 @@ void TES::HandleQueuedLoadedAreaShift()
                 if (DAT_1459d66b0->TryCancelTasks())
                     DAT_1459d66b0->WaitForTasks();
             }
+            F4RHI_ShiftStage(2);   // F4RHI: probe
             if (!pInteriorCell || bLoading) {
                 if (DAT_1436d4858) {
                     unsigned int uiUnloaded = 0;
@@ -360,6 +388,7 @@ void TES::HandleQueuedLoadedAreaShift()
                 if (abs(iDeltaX) > 1 || abs(iDeltaY) > 1)
                     InitModelsToLoad(MODEL_COUNT_TYPE(0));
                 GridArrayLoad();
+                F4RHI_ShiftStage(3);   // F4RHI: probe
                 if (DAT_1458d0a90->pFirst) {
                     int iOldY = iCurrentGridY - iDeltaY;
                     int iOldX = iCurrentGridX - iDeltaX;
@@ -378,18 +407,22 @@ void TES::HandleQueuedLoadedAreaShift()
                 if (bPersistencePaused)
                     DAT_1458d0888->Resume();
             }
+            F4RHI_ShiftStage(4);   // F4RHI: probe
             if (bAllowUnusedPurge)
                 BSTextureDB::PurgeUnusedTextures(false);
+            F4RHI_ShiftStage(5);   // F4RHI: probe
             if (!pInteriorCell && pWorldSpace && !bLoading) {
                 pWorldSpace->GetTerrainManager(false)->LoadedRectUpdateDelay = 0xFFFFFFFF;
                 pWorldSpace->GetTerrainManager(false)->Update(DAT_1458d0920, BGSTerrainManager::UPDATE_TYPE(3), false);
             }
+            F4RHI_ShiftStage(6);   // F4RHI: probe
             DAT_14384dccc = true;
         }
         DAT_1458d0aa8->Update(bLoading);
         if (spLoadedAreaBound)
             spLoadedAreaBound->bRecomputeBounds = true;
         DAT_1458d08b1 = false;
+        F4RHI_ShiftStage(7);   // F4RHI: probe
     }
     // Q14: is the cell part of the current or the queued loaded area; the game has this test inline in the loop below
     auto IsCellInLoadedArea = [](TESObjectCELL* apCell) -> bool {

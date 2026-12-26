@@ -4,6 +4,7 @@
 #include "NiPoint3.h"
 #include <math.h>
 #include <stdint.h>
+#include "f4rhi_menu_scale.h"   // F4RHI: F4RHI_PipboyScaleStage() (f4rhi.dll, switch F4RHI_PIPBOYSCALE); answers 0 without the DLL
 
 // @f4 0x141d31b90
 namespace f4m_141d31b90 {
@@ -53,7 +54,9 @@ inline float QuantizeRatio(float afRatio)
 void BSGraphics::RenderTargetManager::FUN_141d31b90(const NiPoint3& arEye, const NiPoint3& arOldEye,
                                                     const NiPoint3& arDirection, const NiPoint3& arOldDirection)
 {
-    if (uiForceFullResolution) {
+    // F4RHI: with F4RHI_PIPBOYSCALE=1 and a render scale held by the DLL, the Pip-Boy's count does not force the ratios
+    // to 1.0 (the world behind it keeps the scale; its own screen is drawn at ratio 1 in RenderPrepassesAndMenus)
+    if (uiForceFullResolution && !F4RHI_PipboyScaleStage(0)) {
         fDynamicHeightRatio = 1.0f;
         fDynamicWidthRatio = 1.0f;
         bIncreasing = true;

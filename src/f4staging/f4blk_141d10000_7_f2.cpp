@@ -101,6 +101,18 @@ extern "C" HRESULT_ __stdcall D3D11CreateDeviceAndSwapChain(IDXGIAdapter *pAdapt
                                                            int *pFeatureLevel,
                                                            ID3D11DeviceContext **ppImmediateContext);
 
+// F4RHI: the boundary to the modern-toolset renderer module, loaded by name (f4rhi.dll, export
+// F4RHI_CreateDeviceAndSwapChain: the signature of D3D11CreateDeviceAndSwapChain). See the call in CreateD3DAndSwapChain.
+typedef HRESULT_ __stdcall F4RHI_CreateDeviceAndSwapChain_t(IDXGIAdapter *pAdapter, int DriverType, void *Software,
+                                                            unsigned Flags, const int *pFeatureLevels,
+                                                            unsigned FeatureLevels, unsigned SDKVersion,
+                                                            const DXGI_SWAP_CHAIN_DESC *pSwapChainDesc,
+                                                            IDXGISwapChain **ppSwapChain, ID3D11Device **ppDevice,
+                                                            int *pFeatureLevel,
+                                                            ID3D11DeviceContext **ppImmediateContext);
+extern "C" __declspec(dllimport) void *__stdcall LoadLibraryA(const char *lpLibFileName);
+extern "C" __declspec(dllimport) void *__stdcall GetProcAddress(void *hModule, const char *lpProcName);
+
 struct GFSDK_SSAO_Version {
   GFSDK_SSAO_Version() : Major(3), Minor(0), Branch(1), Revision(0x1313ef1) {}
   unsigned Major;
@@ -309,8 +321,15 @@ void CreateD3DAndSwapChain() {
   swapChainDesc.SwapEffect = 0;
   swapChainDesc.Flags = 2;
   int kfeaturelevel = 0x9100;
-  D3D11CreateDeviceAndSwapChain(padapter, 0, 0, 0, 0, 0, 7, &swapChainDesc, &DAT_14609bf80->pSwapChain,
-                                &DAT_14609bf80->pDevice, &kfeaturelevel, &DAT_14609bf80->pContext);
+  // F4RHI: when f4rhi.dll is beside the executable it creates the device and swap chain (Direct3D 12 underneath);
+  // without it the game creates its Direct3D 11 device as before. See rhi/f4rhi.cpp.
+  F4RHI_CreateDeviceAndSwapChain_t *pcreate = D3D11CreateDeviceAndSwapChain;
+  if (void *hrhi = LoadLibraryA("f4rhi.dll")) {
+    if (void *pexport = GetProcAddress(hrhi, "F4RHI_CreateDeviceAndSwapChain"))
+      pcreate = reinterpret_cast<F4RHI_CreateDeviceAndSwapChain_t *>(pexport);
+  }
+  pcreate(padapter, 0, 0, 0, 0, 0, 7, &swapChainDesc, &DAT_14609bf80->pSwapChain,
+          &DAT_14609bf80->pDevice, &kfeaturelevel, &DAT_14609bf80->pContext);
 
   DAT_14609bf90 = &DAT_14609bf80->hWnd;
   DAT_14609bf88 = DAT_14609bf80->pDevice;

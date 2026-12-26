@@ -114,6 +114,7 @@ void FUN_142850380()
 }   // namespace f4m_142850380
 
 // @f4 0x1428503f0
+#include "f4rhi_mv.h"   // F4RHI: F4RHI_Mv() (f4rhi.dll, switch F4RHI_MV: motion-vector corrections); 0 without the DLL
 namespace f4m_1428503f0 {
 struct NiPoint3 {
     NiPoint3(const NiPoint3& other) : x(other.x), y(other.y), z(other.z) {}
@@ -261,7 +262,10 @@ void DrawWorld::MainRenderSetup()
     if (DAT_146721bc6) {
         targets->SetCurrentRenderTarget(4, 0x1f, static_cast<BSGraphics::SetRenderTargetMode>(3));
     }
-    targets->SetCurrentRenderTarget(5, 0x20, static_cast<BSGraphics::SetRenderTargetMode>(3));
+    // F4RHI: the motion target is bound without a clear, so a pixel that neither G-buffer geometry nor the sky writes
+    // (distant-tree LOD, sky objects drawn late) keeps a vector of an earlier frame. With the bit it is cleared like
+    // target 0x1e above; the DLL then fills what is still zero with the camera's motion (docs/port/CHANGES.md 3.10; dev notes motion_vectors.md 5.3)
+    targets->SetCurrentRenderTarget(5, 0x20, static_cast<BSGraphics::SetRenderTargetMode>((F4RHI_Mv() & F4RHI_MV_CLEAR) ? 0 : 3));
     targets->SetCurrentDepthStencilTarget(1, static_cast<BSGraphics::SetRenderTargetMode>(0), 0, true);
     targets->SetCurrentViewportDefault();
     if (DAT_1438c9388) {

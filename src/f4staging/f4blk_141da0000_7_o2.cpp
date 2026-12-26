@@ -5,6 +5,7 @@
 #include "hkPlanarPrelude.h"
 #include <intrin.h>
 #include <new>
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x141da7920
 namespace f4m_141da7920 {
@@ -78,10 +79,16 @@ extern unsigned int DAT_146542c38;
 // src: PC_PDB_2019 0x141da7980
 float BSClothExtraData::GetTimingData() const
 {
+    // F4RHI: this is the cost ProcessLists::UpdateClothLOD budgets cloth by, each frame. With F4RHI_FT_CLOTH a frame
+    // can have no cloth step; counted as zero, the budget would be free on those frames and full on the others, and
+    // cloth over the budget would change level from frame to frame. A frame without a step counts as one step.
+    unsigned int steps = DAT_146542c38;
+    if (steps == 0 && (F4RHI_FrameTime() & F4RHI_FT_CLOTH) != 0)
+        steps = 1;
     float total = 0.0f;
     for (const auto& instance : ClothInstanceA)
     {
-        const float time = DAT_146542c38 * instance->timing;
+        const float time = steps * instance->timing;
         total += time > 0.0f ? time : 0.0f;
     }
     return total;

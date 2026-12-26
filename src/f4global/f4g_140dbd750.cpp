@@ -7,6 +7,7 @@
 #include <intrin.h>
 #include <math.h>
 #include <xmmintrin.h>
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 class VATS;
 
@@ -363,7 +364,16 @@ BSEventNotifyControl ActorTransformSink::ProcessEvent(const BSTransformDeltaEven
     Methods(*AsActor())->ModifyMovementDelta(AsActor(), ftimeDelta, delta, niprotation);
     static_cast<NiPoint3 &>(delta) += moveData.TweenerData.Velocity * ftimeDelta;
     niprotation += moveData.TweenerData.RotationSpeed * ftimeDelta;
-    if (_mm_cvtss_f32(SqrLengthV(delta)) < DAT_1437925fc * DAT_1438457d0)
+    // F4RHI: a frame's movement shorter than a constant is dropped; the frame's movement shrinks with the frame, so
+    // the slowest speed that still moves rises with the frame rate (2.7 times at 160). With F4RHI_FT_FACTORS the
+    // constant is for a 1/60 s frame and is scaled (as a squared length) to shorter frames; never raised.
+    float fdeadZoneSqr = DAT_1437925fc * DAT_1438457d0;
+    if ((F4RHI_FrameTime() & F4RHI_FT_FACTORS) != 0) {
+      const float fframes = F4RHI_Frames(F4RHI_RealDelta);
+      if (fframes > 0.0f && fframes < 1.0f)
+        fdeadZoneSqr *= fframes * fframes;
+    }
+    if (_mm_cvtss_f32(SqrLengthV(delta)) < fdeadZoneSqr)
       delta = NiPoint3::ZERO;
     Methods(*AsActor())->ApplyMovementDelta(AsActor(), ftimeDelta, delta, niprotation);
     if (AsActor()->pCurrentProcess) {

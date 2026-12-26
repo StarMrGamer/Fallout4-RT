@@ -447,6 +447,30 @@ public:
     void LoadQueuedPriority(IO_TASK_PRIORITY aePriority);
 };
 
+// F4RHI: the 50 ms sleep below is pure waiting whenever a file finishes inside it (every door load passes here two or
+// three times; docs/port/CHANGES.md 3.12; dev notes hitches.md, "The game's share"). When f4rhi.dll exports F4RHI_GameLoadPoll and answers a slice
+// length in ms (F4RHI_GAME_LOADPOLL, default 0), the same 50 ms are slept in slices (at least one) and the sleep ends
+// as soon as a finished file waits for post-processing or nothing is queued. The loop around it, its counts and its
+// callbacks are as before, at the rate the loop already has in its 1 ms state. No DLL, no export or 0: one Sleep(50).
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef unsigned int __cdecl F4RHI_GameLoadPoll_t(void);
+static unsigned F4RHI_LoadPollSlice()
+{
+    static F4RHI_GameLoadPoll_t* s_pPoll = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pPoll = reinterpret_cast<F4RHI_GameLoadPoll_t*>(GetProcAddress(hrhi, "F4RHI_GameLoadPoll"));
+            s_bLooked = true;
+        }
+    }
+    unsigned slice = s_pPoll ? s_pPoll() : 0;
+    return slice > 25 ? 25 : slice;
+}
+
 // src: PC_PDB_2019 0x141ca3a10
 void IOManager::LoadQueuedPriority(IO_TASK_PRIORITY aePriority) {
     if (eLoadingQueuedPriority == IO_PRIORITY_DISABLED) return;
@@ -475,8 +499,20 @@ void IOManager::LoadQueuedPriority(IO_TASK_PRIORITY aePriority) {
         if (pLoadQueuedPriorityCallback)
             pLoadQueuedPriorityCallback(static_cast<float>(iloadCount - icurrentCount) / static_cast<float>(iloadCount) * 100.0f);
         size_t delay = uiQueuedCount > PostProcessQueue.count ? 50 : 1;
-        waitTime += delay;
-        Sleep(static_cast<unsigned long>(delay));
+        unsigned slice = delay == 50 ? F4RHI_LoadPollSlice() : 0;
+        if (slice) {
+            // F4RHI: up to 50 ms in slices, at least one, left as soon as a finished file waits for post-processing
+            // or nothing is left to read; only what was slept is counted
+            unsigned slept = 0;
+            do {
+                Sleep(slice);
+                slept += slice;
+            } while (slept < 50 && PostProcessQueue.count == 0 && uiQueuedCount != 0);
+            waitTime += slept;
+        } else {
+            waitTime += delay;
+            Sleep(static_cast<unsigned long>(delay));
+        }
         if (waitTime > 500) {
             IOManagerThread *thread = pThread;
             if (GetCurrentThreadId() != thread->threadID) SetEvent(thread->workEvent);

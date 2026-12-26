@@ -1,0 +1,28 @@
+# What of this repository is NOT published, read by devtools\make_patchset.ps1 (and through its output by
+# devtools\make_fulltree.ps1). Nothing listed here is deleted from the repository; it is only left out of the exports.
+#
+# One rule a line. A path ending in / is a folder with everything under it; * matches any run of characters.
+# A line starting with ! puts a path back (it wins over every exclusion). Paths use forward slashes.
+
+# The f4_decomp_exe project: under its own terms ("No licence is granted"); the reader clones it from its own repository.
+f4_decomp_exe-main/
+
+# The project's working log: quotes, times of day, local paths. Not documentation.
+BASELINE_CHECKS.md
+
+# Documents: none by default; the ones below have been read for publication.
+docs/
+!docs/port/CHANGES.md
+!docs/port/release_defaults.md
+!docs/port/system_requirements.md
+!docs/port/integration_switches.md
+!docs/port/dlss_hdr.md
+!docs/port/hdr_output.md
+!docs/port/umbra_query.md
+!docs/port/rt_*.md
+!docs/release/RELEASE_NOTES_1.0.md
+# docs/release/README.md becomes README.md of the published tree and APPLYING.md goes into the change set; neither is
+# published under docs\ (make_patchset.ps1 places them).
+
+# Changes Windows' display settings; the project's own rules forbid running it.
+devtools/set_display.ps1

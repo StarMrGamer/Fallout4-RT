@@ -754,13 +754,61 @@ extern uint8_t DAT_146541f90;
 void FUN_142926de0(int index) throw();
 void FUN_142926d80(int index) throw();
 
+// F4RHI: once per frame, just before Present, the bridge DLL gets the renderer data, the render target manager and the
+// main context (export F4RHI_Frame of f4rhi.dll). This is the DLL's per-frame entry: it reads the game's targets and
+// builds and draws what its switches ask for there. No DLL or no such export: nothing is called.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+extern char DAT_14384fd30[];
+extern void* DAT_1461ddc68;   // the main BSGraphics::Context
+typedef void __cdecl F4RHI_Frame_t(void* rendererData, void* renderTargetManager, void* mainContext);
+
+static void F4RHI_CallFrame()
+{
+    static F4RHI_Frame_t* s_pFrame = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        s_bLooked = true;
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pFrame = reinterpret_cast<F4RHI_Frame_t*>(GetProcAddress(hrhi, "F4RHI_Frame"));
+    }
+    if (s_pFrame)
+        s_pFrame(DAT_14609bf80, DAT_14384fd30, DAT_1461ddc68);
+}
+
+// F4RHI: the present barrier (DAT_14609bfa0, BSGraphics::PresentBarrier) is up for the whole of Present, and the resource
+// creator thread polls it with Sleep(1) before every device call (DeviceProxy::operator->). The loading-screen thread
+// presents in a tight loop, so while a cell loads the barrier is up nearly all the time and the creator thread, and the
+// loading threads that wait for its results, get through only now and then. Bit 0 of F4RHI_LoadFlags (f4rhi.dll, which
+// answers it only in native mode, where its own layer needs no such protection): the barrier is not raised. No DLL, no
+// such export or the bit clear: as before. The bit is the switch F4RHI_LOAD (off unless set). See
+// docs/port/CHANGES.md 3.12; dev notes load_time.md.
+typedef unsigned int __cdecl F4RHI_LoadFlags_t(void);
+static bool F4RHI_NoPresentBarrier()
+{
+    static F4RHI_LoadFlags_t* s_pFlags = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        s_bLooked = true;
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pFlags = reinterpret_cast<F4RHI_LoadFlags_t*>(GetProcAddress(hrhi, "F4RHI_LoadFlags"));
+    }
+    return s_pFlags && (s_pFlags() & 1) != 0;
+}
+
 void FUN_141d0b670(uint8_t* skip)
 {
     FUN_142926de0(1);
     FUN_142926d80(2);
     if (*skip == 0)
     {
-        DAT_14609bfa0 = 1;
+        // F4RHI: the DLL's per-frame call, and the present barrier raised unless the DLL asks otherwise (both above);
+        // without f4rhi.dll the barrier is raised and the present made exactly as before
+        F4RHI_CallFrame();
+        if (!F4RHI_NoPresentBarrier())
+            DAT_14609bfa0 = 1;
         long hr = DAT_14609bf90->swapChain->Present(DAT_14609bf80->syncInterval, DAT_14654202c);
         if (DAT_14654202c == 8 && hr == (long)0x887a000a)
         {

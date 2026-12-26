@@ -69317,6 +69317,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "?DAT_142c48d60@f4m_141244140@@3MA":"0x142c48d60",
 "?DAT_142c4b1f0@f4m_141244140@@3MA":"0x142c4b1f0",
 "?DAT_1438046d4@f4m_141244860@@3MB":"0x1438046d4",
@@ -72084,6 +72086,7 @@
 }
 ],
 "symbols":{
+"__imp_GetAsyncKeyState":"0x142c18160",
 "??0BSFixedString@f4m_141251020@@QEAA@PEBD@Z":"0x141b41d40",
 "??_C@_09FNJANDNA@CamTarget?$AA@":"0x142d112a8",
 "?ApplyCameraShake@PlayerCamera@f4m_141251020@@QEAA?AVNiQuaternion@2@AEBV32@@Z":"0x14124c100",
@@ -72491,6 +72494,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "?DAT_143792aa8@f4m_141253590@@3MA":"0x143792aa8",
 "?DAT_143792ac0@f4m_141253590@@3MA":"0x143792ac0",
 "?DAT_14379a678@f4m_1412538e0@@3_NA":"0x14379a678",
@@ -81121,6 +81126,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??_C@_0O@OOCJIHCF@fHUD_RadsDial?$AA@":"0x142d88348",
 "?DAT_145adb870@f4m_14127b2b0@@3VBSFixedString@@A":"0x145adb870",
 "?DAT_145adb878@f4m_14127b2b0@@3IA":"0x145adb878",
@@ -88196,6 +88203,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??_C@_06FMBNCPDL@Cancel?$AA@":"0x142cde5c0",
 "?DAT_142bcb9e0@f4m_14129cae0@@3PADA":"0x142bcb9e0",
 "?DAT_143808778@f4m_14129c940@@3MA":"0x143808778",
@@ -132647,6 +132656,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??0BSFixedString@f4m_141371e70@@QEAA@XZ":"0x141b41ca0",
 "??0ICachedErrorMessage@BSScript@f4m_141371e70@@QEAA@XZ":"0x14270a120",
 "??1BSFixedString@f4m_141371e70@@QEAA@XZ":"0x141b41e60",

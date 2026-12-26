@@ -369,6 +369,26 @@ extern unsigned FUN_142846f10(const BSPackedCombinedGeomDataExtra::MergeFunctor 
                               const BSStaticTriShapeDB::CpuBuffer *apRendererData,
                               const BSPackedCombinedGeomDataExtra::ShapeData &arShapeData);
 
+// F4RHI: the bridge DLL is shown each merge-instanced shape while its vertices, indices and per-copy transforms are still
+// in memory (none of them is kept on the CPU afterwards); it flattens the shape for the ray tracing scene (export
+// F4RHI_MergeShape of f4rhi.dll; docs/port/CHANGES.md 3.3). No DLL or no such export: nothing is called.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_MergeShape_t(void* shape, const void* vertices, unsigned int vertexSize, unsigned __int64 desc, unsigned int totalVerts,
+    const void* indices, unsigned int totalIndices, const void* shapeIds, unsigned int alignment, const void* shapeDatas, unsigned int shapeCount, unsigned int lod0Tris);
+static F4RHI_MergeShape_t* F4RHI_MergeShapeHook()
+{
+    static F4RHI_MergeShape_t* s_pMergeShape = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pMergeShape = reinterpret_cast<F4RHI_MergeShape_t*>(GetProcAddress(hrhi, "F4RHI_MergeShape"));
+        s_bLooked = true;
+    }
+    return s_pMergeShape;
+}
+
 // src: PC_PDB_2019 0x1428444a0
 void BSPackedCombinedGeomDataExtra::BuildMergeInstancedTriShapeData(BSMergeInstancedTriShape &arShape,
                                                                     BSFadeNode *apFadeNode) const {
@@ -484,6 +504,10 @@ void BSPackedCombinedGeomDataExtra::BuildMergeInstancedTriShapeData(BSMergeInsta
         FUN_141d0bc70(DAT_1461e0900, uitotalSize, pvertexBuffer, uidesc, pindexBuffer, uitotalIndices);
     arShape.usNumVerts = static_cast<unsigned short>(uitotalVerts);
     arShape.uiTotalAlignedTris = uitotalTris;
+    // F4RHI: the shape's buffers are shown to the DLL before the two FUN_14285a120 calls below free them (see above)
+    if (F4RHI_MergeShape_t* pMergeShapeHook = F4RHI_MergeShapeHook())
+        pMergeShapeHook(&arShape, pvertexBuffer, vertexSize, uidesc, uitotalVerts, pindexBuffer, uitotalIndices, pshapeIds, bestIndexAlignment, pshapeDatas,
+                        uishapeCount, arShape.uiLODTris[0] ? arShape.uiLODTris[0] : arShape.uiLODTris[1] ? arShape.uiLODTris[1] : arShape.uiLODTris[2]);   // the finest level the shape has (levels follow one another in the buffers)
     FUN_141cd81a0(&arShape, pshapeDatas, uishapeCount);
     FUN_141cd81f0(&arShape, pshapeIds, uishapeIdSize);
     FUN_14285a120(pvertexBuffer);

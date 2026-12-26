@@ -246,9 +246,35 @@ private:
     const char* currentInput;
 };
 
+// F4RHI: with F4RHI_TEX_THREADS f4rhi.dll unpacks a texture's chunks on several threads, often before they are asked for
+// here (rhi\hitch\tex_ahead.inl). It answers 0 when it has not: no switch, no DLL, no export, or a chunk that did not come
+// out right; the game's own loop then does all of it. docs/port/CHANGES.md 3.12.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef int __cdecl F4RHI_TexInflate_t(const void* input, const void* chunks, const unsigned* sizes, unsigned first, unsigned last, void* dest);
+static bool F4RHI_Unpacked(const void* input, const void* chunks, const unsigned* sizes, unsigned first, unsigned last, void* dest)
+{
+    static F4RHI_TexInflate_t* s_pInflate = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pInflate = reinterpret_cast<F4RHI_TexInflate_t*>(GetProcAddress(hrhi, "F4RHI_TexInflate"));
+            s_bLooked = true;
+        }
+    }
+    return s_pInflate && s_pInflate(input, chunks, sizes, first, last, dest) != 0;
+}
 // src: PC_PDB_2019 0x141caf2c0
 bool PreloadState::ReadMipsToTexture(Stream& stream, char* destination)
 {
+    if (F4RHI_Unpacked(input, stream.chunks, stream.outputSizes, stream.firstRequestedChunk, stream.lastRequestedChunk, destination)) {   // F4RHI: see above
+        currentInput = input;
+        for (stream.currentChunk = stream.firstRequestedChunk; stream.currentChunk <= stream.lastRequestedChunk; ++stream.currentChunk)
+            currentInput += stream.chunks[stream.currentChunk].packedSize;
+        return true;
+    }
     char* output = destination;
     stream.currentChunk = 0;
     currentInput = input;

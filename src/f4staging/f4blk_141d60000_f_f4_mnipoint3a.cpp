@@ -6,6 +6,7 @@
 #include "havok_base.h"
 #include "NiTransform.h"
 #include "BSReadWriteLock.h"
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x141d6f7b0
 #pragma push_macro("NIPOINT3A_SPECIAL_MEMBERS")
@@ -134,7 +135,14 @@ void bhkWorld::InitializeClothJobs(unsigned auiThreadCount) {
     if (DAT_146542c1c > 0.0f) {
         float delta = DAT_146542c18;
         float accumulated = DAT_146542c30 + delta;
-        if (!(accumulated >= DAT_146542c1c)) {
+        // F4RHI: the game raises the accumulated time to one full step, so above 60 frames a second cloth (and the wind
+        // below, which is given the raised delta) takes a step every frame and runs at fps/60 times speed. With
+        // F4RHI_FT_CLOTH the time is left as it is: a frame whose accumulated time is under one step takes no step, the
+        // remainder is carried, and the next step interpolates the driving bones over the whole time since the last one
+        // (notifyBeginAccess divides by fPreviousFrameRemainder + fFrameDelta, which is that time). Between steps the
+        // simulated bones keep their pose relative to their parent (the m_kLocal notifyEndAccess wrote).
+        const bool bAccumulate = (F4RHI_FrameTime() & F4RHI_FT_CLOTH) != 0;
+        if (!bAccumulate && !(accumulated >= DAT_146542c1c)) {
             delta = DAT_146542c1c - DAT_146542c30;
             accumulated = DAT_146542c1c;
         }
@@ -185,7 +193,8 @@ void bhkWorld::InitializeClothJobs(unsigned auiThreadCount) {
                     }
                 }
             }
-            DAT_143851fa0.reserve((spClothWorld->m_clothInstances.getSize()+2)*DAT_146542c38 - 2);
+            if (DAT_146542c38 != 0)   // F4RHI: no step, no jobs to make room for (the count below would be negative)
+                DAT_143851fa0.reserve((spClothWorld->m_clothInstances.getSize()+2)*DAT_146542c38 - 2);
             FUN_141dcfd70(spClothWorld, 0, auiThreadCount, stepLength, pClothStepBuffer, &DAT_143851fa0);
             for (int i=0; i<DAT_143851fa0.getSize(); ++i)
                 DAT_143851fa0[i].m_executionData.m_clothInstance->addReference();

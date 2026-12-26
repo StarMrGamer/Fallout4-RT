@@ -366,9 +366,35 @@ struct Obj_141d36590 {
     uint8_t unk3F;
 };
 
+// F4RHI: this is the texture streamer lowering a texture (BSGraphics::Renderer::TextureDegrade, from
+// BSTextureStreamer::Manager::HandleModifyRequest 0x141cb7100 and the resource manager's 0x1428e12a0). It queues a
+// deferred copy for the creator thread and, unlike an upgrade, does not wait for it, so a wave of them reaches the
+// creator at once. The same pace as for upgrades (BSGraphics::LoadTextureData 0x141d37190): F4RHI_GameTexPace of
+// f4rhi.dll may hold this thread until the next present (F4RHI_GAME_TEXPACE, default off; at most 25 ms). No DLL or no
+// export: nothing. docs/port/CHANGES.md 3.12; dev notes hitches.md 11.1.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_GameTexPace_t(unsigned int bytes);
+static void F4RHI_TexPace(unsigned int bytes)
+{
+    static F4RHI_GameTexPace_t* s_pPace = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pPace = reinterpret_cast<F4RHI_GameTexPace_t*>(GetProcAddress(hrhi, "F4RHI_GameTexPace"));
+            s_bLooked = true;
+        }
+    }
+    if (s_pPace)
+        s_pPace(bytes);
+}
+
 extern "C" Obj_141d36590* FUN_141d36590(Obj_141d36590* self, Obj_141d36590* obj, uint32_t value)
 {
     if (obj->unk3D < value && (obj->unk3F & 1) && !(obj->unk3F & 2)) {
+        F4RHI_TexPace(0);   // F4RHI: see above (no new data comes with a lowered texture: counted, no megabytes)
         void* p = *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(DAT_14609bf80) + 8);
         FUN_141d495a0(p, obj, value, 0);
         obj->unk3F &= 2;

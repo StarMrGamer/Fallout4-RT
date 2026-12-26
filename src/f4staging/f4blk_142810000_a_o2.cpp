@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "BSFixedString.h"
 #include "NiPoint3.h"
+#include "f4rhi_flare_scale.h"   // F4RHI: F4RHI_FlareScaleRatios() (f4rhi.dll, switch F4RHI_FLARESCALE); answers 0 without the DLL
 
 // @f4 0x14281a010
 namespace f4m_14281a010 {
@@ -314,7 +315,22 @@ void BSImagespaceShaderLensFlareVisibility::Render(BSTriShape *apGeometry,
   {
     D3D11_MAPPED_SUBRESOURCE mapped;
     DAT_146a8cb18->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
-    memcpy_s(mapped.pData, sizeof(DAT_146722c20), DAT_146722c20,
+    // F4RHI: the shader reads scene depth at these screen positions (x, 1 - y in 0..1) as texture coordinates of the
+    // whole depth target; under a render scale the scene is in its top-left ratio x ratio, so the test read the wrong
+    // place and the sun's glare showed through buildings. F4RHI_FLARESCALE=1 (the play configuration's value; export
+    // F4RHI_FlareScale of f4rhi.dll) scales the positions. No DLL or the switch off: the original positions are copied.
+    NiColorA f4rhiScaled[16];
+    const NiColorA *f4rhiSource = DAT_146722c20;
+    float f4rhiRatios[2];
+    if (F4RHI_FlareScaleRatios(f4rhiRatios)) {
+      for (int f4rhiIndex = 0; f4rhiIndex < 16; ++f4rhiIndex) {
+        f4rhiScaled[f4rhiIndex] = DAT_146722c20[f4rhiIndex];
+        f4rhiScaled[f4rhiIndex].r *= f4rhiRatios[0];
+        f4rhiScaled[f4rhiIndex].g *= f4rhiRatios[1];
+      }
+      f4rhiSource = f4rhiScaled;
+    }
+    memcpy_s(mapped.pData, sizeof(DAT_146722c20), f4rhiSource,
              sizeof(DAT_146722c20));
   }
   CheckCurrentThread();

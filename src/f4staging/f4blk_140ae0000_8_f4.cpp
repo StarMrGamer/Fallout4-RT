@@ -4,6 +4,7 @@
 #include "BSReadWriteLock.h"
 #include "BSFixedString.h"
 #include "Setting.h"
+#include "f4rhi_menu_scale.h"   // F4RHI: F4RHI_PipboyScaleStage() (f4rhi.dll, switch F4RHI_PIPBOYSCALE); answers 0 without the DLL
 
 // @f4 0x140ae8110
 namespace f4m_140ae8110 {
@@ -261,6 +262,13 @@ public:
 // src: PC_PDB_2019 0x140ae8110
 void Interface3D::Renderer::RenderPrepassesAndMenus() {
     ScopedMemoryContext context(0x42);
+    // F4RHI: a screen with targets of its own (60 / 61, the Pip-Boy) is drawn into the whole of them: with
+    // F4RHI_PIPBOYSCALE=1 (the play configuration's value) the world keeps its render scale while the Pip-Boy is open,
+    // and this function runs at ratio 1. Without that the Pip-Boy forced the whole frame to full resolution. Stages 1
+    // and 2 (F4RHI_PipboyScale of f4rhi.dll, include/f4rhi_menu_scale.h) do nothing without the DLL or the switch.
+    const bool f4rhiOwnTargets = omsize == 0;
+    if (f4rhiOwnTargets)
+        F4RHI_PipboyScaleStage(1);
     FUN_1420438b0(DAT_1458d0898, strName);
     unsigned target = InitialOffscreenTarget();
     int dest = GetDestTarget();
@@ -365,6 +373,8 @@ void Interface3D::Renderer::RenderPrepassesAndMenus() {
         FUN_141d32a40(&DAT_14384fd30, dest);
     if (omsize == 0)
         FUN_141d32b50(&DAT_14384fd30, 3);
+    if (f4rhiOwnTargets)
+        F4RHI_PipboyScaleStage(2);   // F4RHI: the ratios of stage 1 put back (see the top of the function)
 }
 }   // namespace f4m_140ae8110
 

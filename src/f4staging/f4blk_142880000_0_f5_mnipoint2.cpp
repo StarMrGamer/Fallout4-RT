@@ -8,6 +8,7 @@
 
 // @f4 0x1428809b0
 #pragma push_macro("NIPOINT2_SPECIAL_MEMBERS")
+#include "f4rhi_mv.h"   // F4RHI: F4RHI_Mv() (f4rhi.dll, switch F4RHI_MV: motion-vector corrections); 0 without the DLL
 namespace f4m_1428809b0 {
 #define NIPOINT2_SPECIAL_MEMBERS
 
@@ -37,6 +38,7 @@ struct MemoryContext
 extern bool DAT_1438ca078, DAT_146721c18;
 extern float DAT_146721b98, DAT_146721bf8, DAT_146721c14, DAT_146721bfc, DAT_146721c00;
 extern float DAT_146721ad4, DAT_146721bac, DAT_146721ad8, DAT_1438c5098, DAT_1438c509c;
+extern unsigned int DAT_146541f88;   // F4RHI: the renderer's frame counter
 extern const __m128 DAT_142c49380, DAT_142c48f50;
 
 static inline NiPoint2 &operator+=(NiPoint2 &a, const NiPoint2 &b)
@@ -320,6 +322,9 @@ void BSBatchRenderer::RegisterPassGeometryGroup(BSRenderPass *apRenderPass, GEOM
             out[3] = DAT_146721bac * 0.0016666667f * 6.28318f;
             if (tree)
                 tree->fPreviousTimer = out[3];
+            // F4RHI: last frame's wind time instead of the last registration's (docs/port/CHANGES.md 3.10; dev notes motion_vectors.md 5.1)
+            if (F4RHI_Mv() & F4RHI_MV_WIND)
+                out[2] = F4RHI_MvPreviousWind(DAT_146541f88, out[3]);
             out[4] = DAT_146721ad8 * 300.0f;
             out[5] = DAT_1438c5098 * 300.0f;
             out[6] = DAT_1438c509c;

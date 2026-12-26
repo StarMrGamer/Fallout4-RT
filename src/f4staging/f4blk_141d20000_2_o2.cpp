@@ -156,6 +156,26 @@ namespace BSGraphics
     };
 }
 
+// F4RHI: the jitter sequence under DLSS upscaling. The bridge DLL (rhi\f4rhi.cpp, F4RHI_Jitter) may replace the two
+// offsets set below with a longer sequence; it leaves them alone unless DLSS renders below the output size. If the DLL
+// lacks the export, nothing happens. Looked up once by name, as F4RHI_DlssGame is (f4blk_142870000_4_f4.cpp).
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_Jitter_t(float* offsetX, float* offsetY, unsigned width, unsigned height);
+static void F4RHI_Jitter(float* offsetX, float* offsetY, unsigned width, unsigned height)
+{
+    static F4RHI_Jitter_t* s_pJitter = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pJitter = reinterpret_cast<F4RHI_Jitter_t*>(GetProcAddress(hrhi, "F4RHI_Jitter"));
+        s_bLooked = true;
+    }
+    if (s_pJitter)
+        s_pJitter(offsetX, offsetY, width, height);
+}
+
 // src: PC_PDB_2019 0x141d22a10
 void BSGraphics::State::UpdateTemporalData()
 {
@@ -173,6 +193,7 @@ void BSGraphics::State::UpdateTemporalData()
 
     float fHaltonY = Halton(3.0f, static_cast<float>(iCurrentFrame + 1));
     fOffsetY = (fHaltonY * 2.0f - 1.0f) / static_cast<float>(uiBackBufferHeight);
+    F4RHI_Jitter(&fOffsetX, &fOffsetY, uiBackBufferWidth, uiBackBufferHeight);   // F4RHI: see above; the two offsets stay as set without f4rhi.dll
 
     iCurrentFrameOffset = iCurrentFrame & 1;
     iPreviousFrameOffset = (iCurrentFrameOffset != 0) ? 1u : 0u;

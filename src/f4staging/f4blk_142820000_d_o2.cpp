@@ -305,9 +305,32 @@ public:
     unsigned int eRenderMode;
 };
 
+// F4RHI: every geometry registered for drawing is shown to the bridge DLL (export F4RHI_Geometry of f4rhi.dll), which
+// gathers the ray tracing scene from it: the game keeps no list of what is in the world that a renderer could read, so
+// what the views register is the scene's source. The DLL returns at once unless one of its ray tracing switches has
+// the scene on (F4RHI_SHADOWS and the others of docs/port/CHANGES.md 3.3). No DLL or no such export: nothing is called.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+extern void* DAT_146723350;   // the main world accumulator
+typedef void __cdecl F4RHI_Geometry_t(void* accumulator, void* geometry, void* mainAccumulator, unsigned int renderMode, int mergeInstanced, unsigned int hintMask);
+
+static F4RHI_Geometry_t* F4RHI_GeometryHook()
+{
+    static F4RHI_Geometry_t* s_pGeometry = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pGeometry = reinterpret_cast<F4RHI_Geometry_t*>(GetProcAddress(hrhi, "F4RHI_Geometry"));
+        s_bLooked = true;
+    }
+    return s_pGeometry;
+}
+
 // src: PC_PDB_2019 0x14282d000
 bool BSShaderAccumulator::RegisterObject_Standard(BSShaderAccumulator* apAccumulator, BSGeometry* apGeometry, BSShaderProperty* apShaderProp)
 {
+    unsigned int uiF4RHIHintMask = 0;   // F4RHI: one bit per accumulation hint among this geometry's passes, for F4RHI_Geometry below
     BSMultiIndexTriShape* pMultiIndexTriShape = apGeometry->IsMultiIndexTriShape();
     unsigned int uiLightListChanged = 0;
     if (pMultiIndexTriShape) {
@@ -329,6 +352,7 @@ bool BSShaderAccumulator::RegisterObject_Standard(BSShaderAccumulator* apAccumul
         for (BSRenderPass* pPass = pRenderPasses->pPassList; pPass; pPass = pPass->pNext) {
             if (pPass->uiNumIndices == 0xffffffff)
                 continue;
+            uiF4RHIHintMask |= 1u << (pPass->ucAccumulationHint & 31);   // F4RHI: tells the DLL what kind of surface this is (hint 25 writes depth)
             switch (pPass->ucAccumulationHint) {
             case 1:
                 apAccumulator->BatchRenderer.RegisterAlphaPass(pPass);
@@ -471,6 +495,13 @@ bool BSShaderAccumulator::RegisterObject_Standard(BSShaderAccumulator* apAccumul
                 }
             }
         }
+    }
+    // F4RHI: the geometry is shown to the DLL (see F4RHI_GeometryHook above). Not the two instance-group kinds this
+    // function casts to NVFlex::DebrisInstanceGroup and BSInstanceGroup further up: they are not read as a BSGeometry.
+    if (F4RHI_Geometry_t* pGeometryHook = F4RHI_GeometryHook())
+    {
+        if (apGeometry->GetRTTI() != &DAT_1467230f8 && apGeometry->GetRTTI() != &DAT_146733118)
+            pGeometryHook(apAccumulator, apGeometry, DAT_146723350, apAccumulator->eRenderMode, apGeometry->IsBSMergeInstancedTriShape() != 0, uiF4RHIHintMask);
     }
     return true;
 }
@@ -743,6 +774,26 @@ struct ShaderAccumulator {
     bool FUN_14282d800(NiObject* geometry, ShaderProperty* property);
 };
 
+// F4RHI: geometry registered for a shadow map is shown to the bridge DLL too. These are the shadow casters the main camera
+// does not see (behind it, or outside its view), which the ray tracing scene needs just as much. Same export as above
+// (F4RHI_Geometry); no DLL or no such export: nothing is called.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+extern void* DAT_146723350;   // the main world accumulator
+typedef void __cdecl F4RHI_Geometry_t(void* accumulator, void* geometry, void* mainAccumulator, unsigned int renderMode, int mergeInstanced, unsigned int hintMask);
+static F4RHI_Geometry_t* F4RHI_ShadowGeometryHook()
+{
+    static F4RHI_Geometry_t* s_pGeometry = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pGeometry = reinterpret_cast<F4RHI_Geometry_t*>(GetProcAddress(hrhi, "F4RHI_Geometry"));
+        s_bLooked = true;
+    }
+    return s_pGeometry;
+}
+
 // Collects the render passes of a geometry and queues each of them.
 bool ShaderAccumulator::FUN_14282d800(NiObject* geometry, ShaderProperty* property)
 {
@@ -756,6 +807,9 @@ bool ShaderAccumulator::FUN_14282d800(NiObject* geometry, ShaderProperty* proper
     else
         passes = property->GetRenderPasses(geometry, renderMode, this);
     if (passes && passes->head) {
+        if (geometry && geometry->GetRTTI() != &DAT_1467230f8 && geometry->GetRTTI() != &DAT_146733118)
+            if (F4RHI_Geometry_t* pGeometryHook = F4RHI_ShadowGeometryHook())
+                pGeometryHook(this, geometry, DAT_146723350, static_cast<unsigned int>(renderMode), -1, 1u << 25);   // F4RHI: see above. -1: kind not looked at here; hint 25: it writes depth
         property->lastRenderPassState = DAT_146721bb0;
         for (RenderPass* pass = passes->head; pass; pass = pass->next) {
             if (pass->technique == 0xb)

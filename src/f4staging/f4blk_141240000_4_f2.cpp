@@ -5,6 +5,7 @@
 #include "Setting.h"
 #include "BSFixedString.h"
 #include <float.h>
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x141244140
 namespace f4m_141244140 {
@@ -141,8 +142,14 @@ void SittingLook_141244610::FUN_141244610()
         }
         else
         {
-            yaw += fFirstPersonSittingRotationSpeedX_G.uValue.f * DAT_1459da218->lookX;
-            pitch -= fFirstPersonSittingRotationSpeedY_G.uValue.f * DAT_1459da218->lookY;
+            // F4RHI: the look input is a rate (ProcessLookInput divides mouse counts by the frame time) and is added
+            // here once a frame with no delta, so turning in a seat is faster the higher the frame rate. With
+            // F4RHI_FT_FACTORS it is scaled to the frame's length in 1/60 s frames.
+            float fLookFrames = 1.0f;
+            if ((F4RHI_FrameTime() & F4RHI_FT_FACTORS) != 0)
+                fLookFrames = F4RHI_Frames(F4RHI_RealDelta);
+            yaw += fFirstPersonSittingRotationSpeedX_G.uValue.f * DAT_1459da218->lookX * fLookFrames;
+            pitch -= fFirstPersonSittingRotationSpeedY_G.uValue.f * DAT_1459da218->lookY * fLookFrames;
         }
         float maxYaw = DAT_143804760.uValue.f;
         Seat_141244610* seat = FUN_14006b2a0()->seat;

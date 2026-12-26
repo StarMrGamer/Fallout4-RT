@@ -148,6 +148,29 @@ private:
     uint32_t uiPrevious;
 };
 
+// F4RHI: DLSS in place of this pass. The bridge DLL (rhi\f4rhi.cpp, F4RHI_DlssGame) gets the effect's source and destination
+// target ids and the frame's jitter; it is called after the game's own pass and writes over the destination (switch
+// F4RHI_DLSS; the play configuration's value is `quality`). The game's temporal anti-aliasing is the one pass that has
+// the frame's colour, depth, motion and jitter together. Without the DLL, without the export or with the switch off
+// the game's own output stands.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+extern void* DAT_14609bf80;   // BSGraphics::RendererData*
+extern float DAT_146541ef4;   // BSGraphics::State fOffsetX
+extern float DAT_146541ef8;   // BSGraphics::State fOffsetY
+typedef int __cdecl F4RHI_DlssGame_t(void* rendererData, void* renderTargetManager, unsigned sourceId, unsigned destId, float offsetX, float offsetY);
+static int F4RHI_DlssGame(unsigned sourceId, unsigned destId)
+{
+    static F4RHI_DlssGame_t* s_pDlss = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pDlss = reinterpret_cast<F4RHI_DlssGame_t*>(GetProcAddress(hrhi, "F4RHI_DlssGame"));
+        s_bLooked = true;
+    }
+    return s_pDlss ? s_pDlss(DAT_14609bf80, &DAT_14384fd30, sourceId, destId, DAT_146541ef4, DAT_146541ef8) : 0;
+}
 // src: PC_PDB_2019 0x142874940
 void ImageSpaceEffectTemporalAA::Render(BSTriShape* apGeometry, ImageSpaceEffectParam* apParam)
 {
@@ -156,6 +179,8 @@ void ImageSpaceEffectTemporalAA::Render(BSTriShape* apGeometry, ImageSpaceEffect
 
     BorrowTextures(apParam);
     AcquireRenderTargets();
+    // F4RHI: the game's own pass still runs (its state changes are what the next passes expect); DLSS then replaces its output
+    const unsigned f4rhiSource = FUN_1428cda60(kTextures.GetAt(1)), f4rhiDest = FUN_1428cda60(kTextures.GetAt(0));
 
     // Each anti-aliasing mode has its own pair of passes; a history reset uses the last pair.
     uint32_t uiTechnique;
@@ -214,6 +239,7 @@ void ImageSpaceEffectTemporalAA::Render(BSTriShape* apGeometry, ImageSpaceEffect
     RestoreShaderParam(param);
     ReleaseRenderTargets();
     ReturnTextures();
+    F4RHI_DlssGame(f4rhiSource, f4rhiDest);   // F4RHI: see above; nothing without f4rhi.dll
 
     }
     DAT_1438c9bc0 = false;

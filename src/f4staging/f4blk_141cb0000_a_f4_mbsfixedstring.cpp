@@ -561,6 +561,34 @@ void BSTextureStreamer::Manager::ReleaseRequest(TextureRequest*& apReq)
         Requests.FreeRequests.Add(apReq);
     apReq = 0;
 }
+// F4RHI: the reads that are in are told to f4rhi.dll before the first is worked on, so that its helper threads unpack the
+// later ones meanwhile (F4RHI_TEX_THREADS; rhi\hitch\tex_ahead.inl). ReadMipsToTexture 0x141caf2c0 collects them; before a
+// read's buffer is freed the DLL is told to be done with it. No DLL, no export or no switch: nothing. docs/port/CHANGES.md 3.12.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_TexAhead_t(const void* input, const void* chunks, const unsigned* sizes, unsigned first, unsigned last);
+typedef void __cdecl F4RHI_TexAheadDone_t(const void* input);
+static F4RHI_TexAhead_t* s_pF4RHIAhead = 0;
+static F4RHI_TexAheadDone_t* s_pF4RHIDone = 0;
+static void F4RHI_TellReads(BSTextureStreamer::TextureRequest* apReq)
+{
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pF4RHIDone = reinterpret_cast<F4RHI_TexAheadDone_t*>(GetProcAddress(hrhi, "F4RHI_TexAheadDone"));
+            if (s_pF4RHIDone)
+                s_pF4RHIAhead = reinterpret_cast<F4RHI_TexAhead_t*>(GetProcAddress(hrhi, "F4RHI_TexAhead"));
+            s_bLooked = true;
+        }
+    }
+    if (!s_pF4RHIAhead)
+        return;
+    for (; apReq; apReq = apReq->pNext)
+        if (apReq->uiIoTag >= apReq->uiIoTagValue && apReq->pInputBuffer && apReq->eType != BSTextureStreamer::TextureRequest::RT_LOAD_TO_ARRAY_SLICE)
+            s_pF4RHIAhead(apReq->pInputBuffer, apReq->QChunkA(), reinterpret_cast<const unsigned*>(&apReq->unk80), apReq->usFirstDesiredChunk, apReq->usLastDesiredChunk);   // (unk80: uiUncompressedSizesA)
+}
 // src: PC_PDB_2019 0x141cba640
 unsigned int BSTextureStreamer::Manager::ThreadProc()
 {
@@ -612,11 +640,13 @@ unsigned int BSTextureStreamer::Manager::ThreadProc()
             uiTimeout = 32;
         TextureRequest* preq = ctx.WaitQueue.pHead;
         ctx.WaitQueue.Clear();
+        F4RHI_TellReads(preq);   // F4RHI: see above
         while (preq)
         {
             TextureRequest* pnext = preq->pNext;
             if (preq->uiIoTag >= preq->uiIoTagValue)
             {
+                F4RHI_TellReads(pnext);   // F4RHI: those that came in meanwhile (one told before is known)
                 DecompressStreamedLoad(preq);
                 switch (preq->eType)
                 {
@@ -650,6 +680,7 @@ unsigned int BSTextureStreamer::Manager::ThreadProc()
                     bAnyComplete = true;
                     break;
                 }
+                if (s_pF4RHIDone) s_pF4RHIDone(preq->pInputBuffer);   // F4RHI: see above
                 ctx.Heap.Deallocate(preq->pInputBuffer);
                 preq->spTexture->uiFlags &= ~0x10u;
                 ReleaseRequest(preq);

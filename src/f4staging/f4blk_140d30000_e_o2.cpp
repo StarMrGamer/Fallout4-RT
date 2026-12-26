@@ -3,6 +3,7 @@
 #include "f4_common.h"
 #include <string.h>
 #include "Setting.h"
+#include "f4rhi_dlss_hdr.h"   // F4RHI: F4RHI_DlssHdrStage() (f4rhi.dll, switch F4RHI_DLSS_HDR); answers 0 without the DLL
 
 // @f4 0x140d3e1c0
 namespace f4m_140d3e1c0 {
@@ -146,7 +147,9 @@ bool FUN_140d3e270(void* owner)
 			FUN_142857700();
 			FUN_142857710();
 			FUN_142857bc0();
+			F4RHI_DlssHdrStage(1);   // F4RHI: target 1 may hold an output-size picture (F4RHI_DLSS_HDR): the blur reads all of it
 			FUN_1427da0d0(DAT_1467220e8, 9, 1, 1, 0);
+			F4RHI_DlssHdrStage(2);   // F4RHI: the ratios of stage 1 put back
 			FUN_1427da8f0(1, 0x36);
 			DAT_1458d0898->unk24A = true;
 			return result;

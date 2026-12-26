@@ -114,6 +114,31 @@ struct MenuManager {
 extern JobListState* DAT_145a6bd88;
 extern MenuManager* DAT_1458d0898;
 
+// F4RHI: the loading screen stays up until the ray tracing scene of the new place is built (F4RHI_LOADHOLD, f4rhi.dll;
+// docs/port/CHANGES.md 3.12; dev notes hitches.md). Before the loading-screen thread is told to stop, F4RHI_LoadReady is asked every 8 ms until it
+// answers 1; that thread goes on drawing and presenting meanwhile, and the DLL builds at each of its presents. The DLL
+// answers 1 at once when the switch is off and has a time limit of its own; the count here ends the wait whatever it
+// says (16 s). No DLL or no such export: nothing, as before. The UI message lock is not held here (released above).
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+extern "C" __declspec(dllimport) void __stdcall Sleep(unsigned long);
+typedef int __cdecl F4RHI_LoadReady_t(void);
+static void F4RHI_LoadHold()
+{
+    static F4RHI_LoadReady_t* s_pReady = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pReady = reinterpret_cast<F4RHI_LoadReady_t*>(GetProcAddress(hrhi, "F4RHI_LoadReady"));
+        s_bLooked = true;
+    }
+    if (!s_pReady)
+        return;
+    for (int i = 0; i < 2000 && !s_pReady(); ++i)
+        Sleep(8);
+}
+
 void FUN_140cbcea0(bool loading)
 {
     if (loading) {
@@ -132,6 +157,7 @@ void FUN_140cbcea0(bool loading)
     }
     JobListState* jobs = DAT_145a6bd88;
     if (jobs->state == 2) {
+        F4RHI_LoadHold();   // F4RHI: see above (returns at once without f4rhi.dll or with F4RHI_LOADHOLD off)
         jobs->state = 0;
         WaitForSingleObjectEx(jobs->idleEvent, 0xffffffff, 0);
     }

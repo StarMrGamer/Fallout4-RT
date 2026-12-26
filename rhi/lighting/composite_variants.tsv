@@ -1,0 +1,43 @@
+# Original composite shaders (family DFComposite) that carry the environment term: one build of df_composite.hlsl per line.
+# Same columns as variants.tsv:
+# name	stage	family	ids of the originals (first one is used by the test; the others are byte-identical)	source	defines
+comp_20	ps	DFComposite	0x20,0x28,0x420,0x20020	df_composite.hlsl	
+comp_21	ps	DFComposite	0x21,0x25,0x8021,0x8025,0x20021,0x20025,0x28021,0x28025	df_composite.hlsl	DC_TEXCOORD
+comp_68	ps	DFComposite	0x68,0x20068,0x200068	df_composite.hlsl	DC_FOG
+comp_120	ps	DFComposite	0x120	df_composite.hlsl	DC_SSS
+comp_160	ps	DFComposite	0x160	df_composite.hlsl	DC_FOG;DC_SSS
+comp_228	ps	DFComposite	0x228,0x20228	df_composite.hlsl	DC_AO
+comp_268	ps	DFComposite	0x268,0x20268,0x200268	df_composite.hlsl	DC_FOG;DC_AO
+comp_320	ps	DFComposite	0x320	df_composite.hlsl	DC_SSS;DC_AO
+comp_360	ps	DFComposite	0x360	df_composite.hlsl	DC_FOG;DC_SSS;DC_AO
+comp_820	ps	DFComposite	0x820,0x20820,0x40820,0x60820	df_composite.hlsl	DC_SSR
+comp_821	ps	DFComposite	0x821,0x825,0x20821,0x20825,0x40821,0x40825,0x60821,0x60825	df_composite.hlsl	DC_TEXCOORD;DC_SSR
+comp_860	ps	DFComposite	0x860	df_composite.hlsl	DC_FOG;DC_SSR
+comp_920	ps	DFComposite	0x920	df_composite.hlsl	DC_SSS;DC_SSR
+comp_960	ps	DFComposite	0x960	df_composite.hlsl	DC_FOG;DC_SSS;DC_SSR
+comp_a20	ps	DFComposite	0xa20	df_composite.hlsl	DC_AO;DC_SSR
+comp_a60	ps	DFComposite	0xa60	df_composite.hlsl	DC_FOG;DC_AO;DC_SSR
+comp_b20	ps	DFComposite	0xb20	df_composite.hlsl	DC_SSS;DC_AO;DC_SSR
+comp_b60	ps	DFComposite	0xb60	df_composite.hlsl	DC_FOG;DC_SSS;DC_AO;DC_SSR
+comp_4068	ps	DFComposite	0x4068	df_composite.hlsl	DC_FOG;DC_NO_ALBEDO
+comp_4268	ps	DFComposite	0x4268	df_composite.hlsl	DC_FOG;DC_AO;DC_NO_ALBEDO
+comp_10020	ps	DFComposite	0x10020,0x10028,0x30020	df_composite.hlsl	DC_EXTRA
+comp_10021	ps	DFComposite	0x10021,0x10025,0x18021,0x18025,0x30021,0x30025	df_composite.hlsl	DC_TEXCOORD;DC_EXTRA
+comp_10068	ps	DFComposite	0x10068,0x30068	df_composite.hlsl	DC_FOG;DC_EXTRA
+comp_10120	ps	DFComposite	0x10120	df_composite.hlsl	DC_SSS;DC_EXTRA
+comp_10160	ps	DFComposite	0x10160	df_composite.hlsl	DC_FOG;DC_SSS;DC_EXTRA
+comp_10228	ps	DFComposite	0x10228,0x30228	df_composite.hlsl	DC_AO;DC_EXTRA
+comp_10268	ps	DFComposite	0x10268,0x30268	df_composite.hlsl	DC_FOG;DC_AO;DC_EXTRA
+comp_10320	ps	DFComposite	0x10320	df_composite.hlsl	DC_SSS;DC_AO;DC_EXTRA
+comp_10360	ps	DFComposite	0x10360	df_composite.hlsl	DC_FOG;DC_SSS;DC_AO;DC_EXTRA
+comp_10820	ps	DFComposite	0x10820,0x50820,0x70820	df_composite.hlsl	DC_SSR;DC_EXTRA
+comp_10860	ps	DFComposite	0x10860	df_composite.hlsl	DC_FOG;DC_SSR;DC_EXTRA
+comp_10920	ps	DFComposite	0x10920	df_composite.hlsl	DC_SSS;DC_SSR;DC_EXTRA
+comp_10960	ps	DFComposite	0x10960	df_composite.hlsl	DC_FOG;DC_SSS;DC_SSR;DC_EXTRA
+comp_10a20	ps	DFComposite	0x10a20	df_composite.hlsl	DC_AO;DC_SSR;DC_EXTRA
+comp_10a60	ps	DFComposite	0x10a60	df_composite.hlsl	DC_FOG;DC_AO;DC_SSR;DC_EXTRA
+comp_10b20	ps	DFComposite	0x10b20	df_composite.hlsl	DC_SSS;DC_AO;DC_SSR;DC_EXTRA
+comp_10b60	ps	DFComposite	0x10b60	df_composite.hlsl	DC_FOG;DC_SSS;DC_AO;DC_SSR;DC_EXTRA
+comp_70821	ps	DFComposite	0x70821,0x70825	df_composite.hlsl	DC_TEXCOORD;DC_SSR;DC_EXTRA
+comp_100068	ps	DFComposite	0x100068,0x120068	df_composite.hlsl	DC_FOG;DC_ALPHA_ONE
+comp_110068	ps	DFComposite	0x110068,0x130068	df_composite.hlsl	DC_FOG;DC_EXTRA;DC_ALPHA_ONE

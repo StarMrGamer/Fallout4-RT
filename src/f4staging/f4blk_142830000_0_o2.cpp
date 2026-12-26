@@ -505,6 +505,7 @@ void BSDistantObjectInstanceRenderer::CullBlock(unsigned int auiHandle)
 }   // namespace f4m_142830640
 
 // @f4 0x1428306c0
+#include "f4rhi_mv.h"   // F4RHI: F4RHI_Mv() (f4rhi.dll, switch F4RHI_MV: motion-vector corrections); 0 without the DLL
 namespace f4m_1428306c0 {
 template <class T>
 class BSTArray : public BSTArrayHeapAllocator, public BSTArrayBase {
@@ -625,6 +626,11 @@ void BSDistantObjectInstanceRenderer::Render() {
     BSTriShape *geom = object.spGeom;
     geom->m_kWorld.translate = WorldOffset;
     geom->m_kWorld.rotate = WorldRotate;
+    // F4RHI: the previous world transform (NiAVObject +0xC0) of these shapes is never written, yet SetupGeometry
+    // uploads it as PreviousWorld: give it the world just set, so the motion vector is the camera's alone
+    // (docs/port/CHANGES.md 3.10; dev notes motion_vectors.md 5.2)
+    if (F4RHI_Mv() & F4RHI_MV_LOD)
+      *reinterpret_cast<NiTransform *>(reinterpret_cast<char *>(geom) + 0xC0) = geom->m_kWorld;
     pPass->pGeometry = geom;
     pPass->pShaderProperty = object.spGeom->spProperties[1];
     shader->SetupGeometry(pPass);

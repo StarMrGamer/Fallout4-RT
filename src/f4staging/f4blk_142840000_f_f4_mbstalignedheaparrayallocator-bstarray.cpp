@@ -267,6 +267,124 @@ extern SceneArray DAT_1467239b0;
 
 static inline bool InRange(const NiNode *apNode, unsigned auiIndex) { return apNode && auiIndex < apNode->GetArrayCount(); }
 
+// F4RHI: feedback occlusion culling (rhi\native\f4cull.h; docs/port/CHANGES.md 3.1; dev notes native_culling.md, "C3 as built"). Between
+// BSCullingGroup::Process and AccumulatePasses the bridge DLL is shown every culler of the group (bounds, geometries and
+// the 5 flag bytes an entry); it clears the "visible" byte of geometries it has proven hidden behind the last frames'
+// depth, the passes are accumulated, and F4RHI_CullEnd sets the cleared bytes again: the sun's cascades and the other
+// shadow lights go through the same culler arrays later in the frame and must not see the main view's answer.
+// Without the DLL, without the exports, or with F4RHI_CULL off (the opening call answers 0) nothing here runs.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+struct F4CullBatch {   // rhi\native\f4cull.h
+    unsigned view;
+    unsigned count;
+    const float *spheres;
+    void *const *objects;
+    unsigned char *flags;
+    unsigned flagStride;
+    unsigned first;
+    const float *eye;
+};
+static_assert(sizeof(F4CullBatch) == 0x30, "F4CullBatch is shared with f4rhi.dll");
+// One BSCuller as the queues hold it (src/f4global/f4g_141ccbdd0.cpp), and the pages of the two kinds of queue.
+struct F4CullWork {
+    unsigned char planes[0x60];
+    float spheres[2048];
+    void *objects[512];
+    unsigned char flags[512 * 5];
+    void *pCompoundFrustum;
+    unsigned count;
+    unsigned char mode[4];
+};
+static_assert(sizeof(F4CullWork) == 0x3a70, "BSCuller");
+struct F4CullWorkPage {
+    F4CullWork work;
+    F4CullWorkPage *next;
+};
+struct F4CullGroupPage {
+    unsigned char groups[16][0x40];   // 16 x { LargeRecordQueue, current }
+    F4CullGroupPage *next;
+};
+typedef unsigned __cdecl F4RHI_CullBatch_t(const F4CullBatch *);
+typedef void __cdecl F4RHI_CullEnd_t(void);
+static F4RHI_CullBatch_t *s_pF4CullBatch = 0;
+static F4RHI_CullEnd_t *s_pF4CullEnd = 0;
+
+// Opens the frame with the world camera's position. True: the DLL takes this frame's cullers.
+static bool F4RHI_CullOpen(const NiCamera *apCamera)
+{
+    static bool s_bLooked = false;
+    if (!s_bLooked) {
+        if (void *hrhi = GetModuleHandleA("f4rhi.dll")) {
+            s_pF4CullBatch = reinterpret_cast<F4RHI_CullBatch_t *>(GetProcAddress(hrhi, "F4RHI_CullBatch"));
+            s_pF4CullEnd = reinterpret_cast<F4RHI_CullEnd_t *>(GetProcAddress(hrhi, "F4RHI_CullEnd"));
+        }
+        s_bLooked = true;
+    }
+    if (!s_pF4CullBatch || !s_pF4CullEnd || !apCamera)
+        return false;
+    F4CullBatch batch = { 0, 0, 0, 0, 0, 5, 1, reinterpret_cast<const float *>(apCamera) + 0xa0 / 4 };   // NiAVObject world translation
+    return s_pF4CullBatch(&batch) != 0;
+}
+// The cullers of one queue, walked as FUN_141ccebf0 walks them (one culler a page).
+static unsigned F4RHI_CullQueue(const CullingQueueState &arQueue)
+{
+    F4CullWork *pwork = static_cast<F4CullWork *>(arQueue.readCursor);
+    F4CullWork *pend = static_cast<F4CullWork *>(arQueue.writeEnd);
+    F4CullWorkPage *ppage = static_cast<F4CullWorkPage *>(arQueue.firstBlock);
+    F4CullWorkPage *plast = static_cast<F4CullWorkPage *>(arQueue.lastBlock);
+    if (pwork == pend || !ppage)
+        return 0;
+    if (plast && pend >= &plast->work + 1 && plast->next)
+        pend = &plast->next->work;
+    unsigned hidden = 0;
+    while (pwork != pend) {
+        if (pwork->count && pwork->count <= 512) {
+            F4CullBatch batch = { 0, pwork->count, pwork->spheres, pwork->objects, pwork->flags, 5, 0, 0 };
+            hidden += s_pF4CullBatch(&batch);
+        }
+        ++pwork;
+        if (pwork >= &ppage->work + 1) {
+            ppage = ppage->next;
+            if (!ppage)
+                break;
+            pwork = &ppage->work;
+        }
+    }
+    return hidden;
+}
+// AccumulatePasses for a group of the world view, with the DLL's answer applied for its duration only. The three
+// lists are the ones AccumulatePasses (0x141ccd520) reads: +0x118, +0xd8 and the sub-groups of +0x60 (16 a page).
+static void F4RHI_CullAccumulate(BSCullingGroup &arGroup, BSShaderAccumulator *apAccumulator, bool abCull)
+{
+    unsigned hidden = 0;
+    if (abCull) {
+        hidden = F4RHI_CullQueue(arGroup.secondary.queue) + F4RHI_CullQueue(arGroup.secondPrimary.queue);
+        const CullingQueueState &sub = arGroup.smallRecords;
+        unsigned char *pitem = static_cast<unsigned char *>(sub.readCursor);
+        unsigned char *pend = static_cast<unsigned char *>(sub.writeEnd);
+        F4CullGroupPage *ppage = static_cast<F4CullGroupPage *>(sub.firstBlock);
+        F4CullGroupPage *plast = static_cast<F4CullGroupPage *>(sub.lastBlock);
+        if (pitem != pend && ppage) {
+            if (plast && pend >= plast->groups[0] + sizeof(plast->groups) && plast->next)
+                pend = plast->next->groups[0];
+            while (pitem != pend) {
+                hidden += F4RHI_CullQueue(*reinterpret_cast<const CullingQueueState *>(pitem));
+                pitem += 0x40;
+                if (pitem >= ppage->groups[0] + sizeof(ppage->groups)) {
+                    ppage = ppage->next;
+                    if (!ppage)
+                        break;
+                    pitem = ppage->groups[0];
+                }
+            }
+        }
+    }
+    arGroup.AccumulatePasses(apAccumulator);
+    if (hidden)
+        s_pF4CullEnd();
+}
+
 namespace DrawWorld {
 // src: PC_PDB_2019 0x14284f350
 void MainAccum() {
@@ -347,22 +465,25 @@ void MainAccum() {
         }
         FUN_141ccb880();
     } else {
+        // F4RHI: the world view's groups go through F4RHI_CullAccumulate (occlusion culling by the bridge DLL; plain
+        // AccumulatePasses when it is off). Not the first-person group below, and not the job-batched path above.
+        const bool bf4Cull = F4RHI_CullOpen(DAT_146723240);
         if (BSPreCulledObjects::QEnabled()) {
             DAT_1467233c0[3].Process(false);
-            DAT_1467233c0[3].AccumulatePasses(DAT_146723350);
+            F4RHI_CullAccumulate(DAT_1467233c0[3], DAT_146723350, bf4Cull);   // F4RHI: AccumulatePasses, see above
             DAT_1467233c0[3].bActive = false;
         } else {
             DAT_1467233c0[0].Process(false);
-            DAT_1467233c0[0].AccumulatePasses(DAT_146723350);
+            F4RHI_CullAccumulate(DAT_1467233c0[0], DAT_146723350, bf4Cull);   // F4RHI: AccumulatePasses, see above
         }
         DAT_1467233c0[0].bActive = false;
         DAT_1467233c0[1].Process(false);
-        DAT_1467233c0[1].AccumulatePasses(DAT_146723350);
+        F4RHI_CullAccumulate(DAT_1467233c0[1], DAT_146723350, bf4Cull);   // F4RHI: AccumulatePasses, see above
         DAT_1467233c0[1].Cleanup(true, true);
         for (CullingGroupArray::iterator pgroup = DAT_1467233a8.begin(), pend = DAT_1467233a8.end(); pgroup != pend; ++pgroup) {
             if (!BSPreCulledObjects::QEnabled()) {
                 pgroup->Process(false);
-                pgroup->AccumulatePasses(DAT_146723350);
+                F4RHI_CullAccumulate(*pgroup, DAT_146723350, bf4Cull);   // F4RHI: AccumulatePasses, see above
                 pgroup->bActive = false;
                 pgroup->Cleanup(true, true);
             } else {

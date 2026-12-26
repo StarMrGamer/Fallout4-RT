@@ -480,6 +480,8 @@ extern SettingT<INIPrefSettingCollection> bComputeShaderDeferredTiledLighting;
 extern void FUN_14282ead0(BSShaderAccumulator*, unsigned int, char);
 extern bool FUN_141ccb850();
 extern void FUN_1427d7000(BSShaderAccumulator*);
+extern void FUN_14282f080(BSShaderAccumulator*, bool);      // F4RHI: drops every pass an accumulator holds, undrawn
+extern void FUN_14282f200(BSShaderAccumulator*, BSLight*);  // F4RHI: BSShaderAccumulator::SetShadowLight
 extern BSLight* FUN_1428117e0(ShadowSceneNode*, unsigned int);
 extern BSShadowLight* FUN_142811800(ShadowSceneNode*, uint32_t);
 
@@ -613,10 +615,204 @@ const unsigned int ambientTechnique = 0x20000;
 extern TiledLight DAT_146723c30[2][625];
 extern RetainedObjects DAT_146723980, DAT_146723998, DAT_1467239b0;
 
+// F4RHI: ray-traced sun shadows. Stage 0 asks the bridge DLL whether it will supply the sun's shadows this frame (the sun
+// is then drawn unshadowed, with ambient kept out of that draw); stage 1, right after the sun draw, lets it multiply its
+// shadow mask into the light targets. Stage 2, asked before the sun's cascades are accumulated and drawn and always with
+// null pointers (a DLL that knows only stages 0 and 1 answers 0 to that), returns what of the cascade work the DLL lets
+// the game leave out this frame: see F4RHI_SunCascadePlan and docs/port/CHANGES.md 3.4; dev notes main_thread_cost.md section 9.
+// Switch F4RHI_SHADOWS (on in the play configuration): the shadow maps' part in the sun's light is replaced by a traced
+// mask, and everything after the light targets is unchanged. No DLL or no such export: every stage answers 0 and the
+// function draws the sun and its cascades as it always did.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+extern void* DAT_14609bf80;   // BSGraphics::RendererData*
+typedef int __cdecl F4RHI_SunShadows_t(int stage, void* rendererData, void* renderTargetManager, int secondTarget);
+
+static F4RHI_SunShadows_t* F4RHI_SunShadowsExport()
+{
+    static F4RHI_SunShadows_t* s_pSunShadows = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pSunShadows = reinterpret_cast<F4RHI_SunShadows_t*>(GetProcAddress(hrhi, "F4RHI_SunShadows"));
+        s_bLooked = true;
+    }
+    return s_pSunShadows;
+}
+
+static int F4RHI_SunShadows(int stage, int secondTarget)
+{
+    F4RHI_SunShadows_t* pSunShadows = F4RHI_SunShadowsExport();
+    return pSunShadows ? pSunShadows(stage, DAT_14609bf80, &DAT_14384fd30, secondTarget) : 0;
+}
+
+// F4RHI: what the bridge DLL lets the game leave out of the sun's cascade work this frame (stage 2). Bits of the answer:
+enum
+{
+    kF4SunPlanNoDraw = 1,         // the cascades need not be drawn (RenderShadowMaps); what was accumulated is dropped
+    kF4SunPlanNoAccumulate = 2,   // nor accumulated (AccumulateFromLists): the DLL does not need the casters shown to it
+    kF4SunPlanNoGodrays = 4,      // the sun's god-ray volume, which reads the cascades, may be left out with them
+    kF4SunPlanWithFocus = 16      // all of this also on a frame with focused shadow lights (the answer is ignored on such a
+                                  // frame without it). Their pass samples the focus light's own map and nothing of the
+                                  // sun's cascades: docs/port/CHANGES.md 3.4; dev notes main_thread_cost.md section 9.10
+};
+// 0 (also from a DLL without stage 2, or without the DLL): everything as before. Bit 1 without bit 0 means nothing.
+static int F4RHI_SunCascadePlan()
+{
+    F4RHI_SunShadows_t* pSunShadows = F4RHI_SunShadowsExport();
+    int plan = pSunShadows ? pSunShadows(2, 0, 0, 0) : 0;
+    if (plan < 0 || !(plan & kF4SunPlanNoDraw))
+        plan = 0;
+    return plan;
+}
+
+// F4RHI: the sun's god rays on a frame without its cascades (docs/port/CHANGES.md 3.8; dev notes main_thread_cost.md section 9.9). The game's volume
+// is drawn from the cascades, so it goes with them; a DLL that draws the shafts itself (F4RHI_GODRAYS) is told here, at
+// stage 0, what the volume would have been lit with and what medium it would have scattered in: 16 floats (0-2 the light's
+// intensity as NVGodrays::RenderVolume sets it, 3 the post-process intensity NVGodrays::ApplyLighting blends with, 4-14 the
+// medium as NVGodrays::BeginAccumulation takes it, 15 unused). Stage 1 is asked from DrawWorld::Render_PreUI, where the
+// game applies its own volume. A DLL without the export, or with the switch off, does nothing at either stage.
+typedef int __cdecl F4RHI_SunGodrays_t(int stage, void* a, void* b);
+
+static void F4RHI_SunGodraysBegin(BSShadowDirectionalLight* sun, NiLight* light)
+{
+    static F4RHI_SunGodrays_t* s_pSunGodrays = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pSunGodrays = reinterpret_cast<F4RHI_SunGodrays_t*>(GetProcAddress(hrhi, "F4RHI_SunGodrays"));
+        s_bLooked = true;
+    }
+    if (!s_pSunGodrays)
+        return;
+    float params[16];
+    // NiLight: ambient, diffuse, specular (a colour each), then the dimmer
+    const float dimmer = *reinterpret_cast<const float*>(reinterpret_cast<const unsigned char*>(&light->diffuse) + 24);
+    const float scale = sun->QGodrayIntensity() * dimmer;
+    params[0] = light->diffuse.r * scale;
+    params[1] = light->diffuse.g * scale;
+    params[2] = light->diffuse.b * scale;
+    params[3] = DAT_1467232c8;
+    memcpy(&params[4], &DAT_1467239e0, 11 * sizeof(float));   // NVGodrays::MediumSettings: three colours, two phase numbers
+    params[15] = 0.0f;
+    s_pSunGodrays(0, params, 0);
+}
+
+// F4RHI: stands in for RenderShadowMaps when the cascades are accumulated but not drawn: each cascade's accumulator gives up
+// its passes (drawing them is what empties it otherwise) and its shadow light, as BSShadowLight::RenderShadowMap leaves it.
+static void F4RHI_DropSunCascadePasses(BSShadowLight* sun)   // (also a local shadow light's maps: F4RHI_LightShadows below)
+{
+    const unsigned int count = *reinterpret_cast<const unsigned int*>(sun->shadowMapCountData);
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        // a cascade is 0xF0 bytes (BSShadowLight::ShadowMapData; BSShadowDirectionalLight::RenderShadowMaps steps by it):
+        // ShadowLightMap above names only its first 0xE8
+        const ShadowLightMap* cascade =
+            reinterpret_cast<const ShadowLightMap*>(reinterpret_cast<const unsigned char*>(sun->shadowMaps) + i * 0xF0);
+        BSShaderAccumulator* accumulator = cascade->GetAccumulator();
+        if (accumulator)
+        {
+            FUN_14282f080(accumulator, true);
+            FUN_14282f200(accumulator, 0);
+        }
+    }
+}
+
+// F4RHI: ray-traced shadows for local lights. Stage 0, before the point lights are drawn, hands the bridge DLL the lights
+// about to be drawn; it traces their visibility. Stage 1, before one light is drawn, lets it switch the light targets to
+// scratch targets; stage 2, after the draw, adds the scratch picture to the real targets where the light is visible.
+// Switch F4RHI_LOCAL: the first route to lamp shadows, kept for comparison and not in the play configuration, which uses
+// F4RHI_LightShadows below (this export is not asked on a frame that one takes). No DLL or no such export: 0, and every
+// light is drawn as before.
+typedef int __cdecl F4RHI_LocalLights_t(int stage, void* lights, int count, void* rendererData, void* renderTargetManager, int secondTarget);
+
+static int F4RHI_LocalLights(int stage, void* lights, int count, int secondTarget)
+{
+    static F4RHI_LocalLights_t* s_pLocalLights = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pLocalLights = reinterpret_cast<F4RHI_LocalLights_t*>(GetProcAddress(hrhi, "F4RHI_LocalLights"));
+        s_bLooked = true;
+    }
+    return s_pLocalLights ? s_pLocalLights(stage, lights, count, DAT_14609bf80, &DAT_14384fd30, secondTarget) : 0;
+}
+
+// F4RHI: local lights lit and shadowed by the bridge DLL in place of the game's own light draws (F4RHI_LIGHTSHADOWS;
+// docs/port/rt_lights.md). Stage 0, once before the local lights: what the DLL will do this frame (0, also without the
+// DLL or from one without this export: everything as before). Stage 1, for a light about to be drawn, with the technique
+// the game would draw it with: 1 when the DLL takes it (the game then leaves its draw out; the DLL declines lights it
+// cannot reproduce, such as those with a projected texture). Stage 2, after the last light: the DLL adds the light of
+// those it took to the light targets.
+enum
+{
+    kF4LightsOn = 1,             // stage 1 is to be asked
+    kF4LightsNoMapDraw = 2,      // a taken shadow light's maps need not be drawn (what was accumulated is dropped)
+    kF4LightsNoMapAccumulate = 4 // nor accumulated: the DLL does not need the light's casters shown to it
+};
+typedef int __cdecl F4RHI_LightShadows_t(int stage, void* light, unsigned technique, void* rendererData, void* renderTargetManager, int secondTarget);
+
+static int F4RHI_LightShadows(int stage, void* light, unsigned technique, int secondTarget)
+{
+    static F4RHI_LightShadows_t* s_pLightShadows = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pLightShadows = reinterpret_cast<F4RHI_LightShadows_t*>(GetProcAddress(hrhi, "F4RHI_LightShadows"));
+        s_bLooked = true;
+    }
+    return s_pLightShadows ? s_pLightShadows(stage, light, technique, DAT_14609bf80, &DAT_14384fd30, secondTarget) : 0;
+}
+
+// F4RHI: the ambient light handed to the bridge DLL (export F4RHI_Ambient): traced occlusion on it (F4RHI_AO), or the
+// traced indirect light in its place (F4RHI_GI, on in the play configuration); the traced reflections (F4RHI_RTREFLECT)
+// join the light targets at the same call. No DLL, no such export or all three off: stage 0 answers 0 and nothing
+// changes. Stage 0 asks whether it is on (the ambient light is then drawn on its own, not with
+// the sun); stage 1, before the ambient passes, lets the bridge DLL switch the light targets to scratch targets; stage 2,
+// after them, adds the scratch picture, with the DLL's result applied, to the real targets.
+typedef int __cdecl F4RHI_Ambient_t(int stage, void* rendererData, void* renderTargetManager, int secondTarget);
+
+static int F4RHI_Ambient(int stage, int secondTarget)
+{
+    static F4RHI_Ambient_t* s_pAmbient = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pAmbient = reinterpret_cast<F4RHI_Ambient_t*>(GetProcAddress(hrhi, "F4RHI_Ambient"));
+        s_bLooked = true;
+    }
+    return s_pAmbient ? s_pAmbient(stage, DAT_14609bf80, &DAT_14384fd30, secondTarget) : 0;
+}
+
+// F4RHI: occlusion culling (rhi\native\f4cull.h; docs/port/CHANGES.md 3.1; dev notes native_culling.md, "C3 as built"). Mark 1: the main view's
+// opaque geometry is drawn, its depth is complete; the bridge DLL tests this frame's bounds against it from here
+// (switch F4RHI_CULL, off unless set). No DLL or no such export: nothing is called.
+typedef void __cdecl F4RHI_CullMark_t(unsigned what);
+
+static void F4RHI_CullMark(unsigned what)
+{
+    static F4RHI_CullMark_t* s_pCullMark = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pCullMark = reinterpret_cast<F4RHI_CullMark_t*>(GetProcAddress(hrhi, "F4RHI_CullMark"));
+        s_bLooked = true;
+    }
+    if (s_pCullMark)
+        s_pCullMark(what);
+}
+
 namespace DrawWorld {
 // src: PC_PDB_2019 0x1428529b0
 void DeferredLightsImpl() {
     using namespace BSGraphics;
+    F4RHI_CullMark(1);   // F4RHI: see above; nothing without f4rhi.dll
     const bool enableTiledLighting = DAT_14672327c;
     if (NVGodrays::IsEnabled() && !DAT_146721f57) {
         DAT_1467232cd = true;
@@ -766,24 +962,58 @@ void DeferredLightsImpl() {
         drawSun = false;
     BSShadowDirectionalLight* sun = DAT_1467231b0->sun;
     BSLight* sunLight = sun;
+    // F4RHI: what of the sun's cascade work the bridge DLL lets this frame leave out (0: nothing). Not asked, so nothing left
+    // out, when the sun is not drawn, when culling is batched (the cascades were accumulated before this function, and
+    // RenderShadowMaps is what waits for that). On a frame with focused shadow lights (DAT_1467231d0: the sun-shadow focus
+    // targets DrawWorld::SetSunShadowFocusTarget 0x142857ae0 counted) the answer stands only with kF4SunPlanWithFocus: the
+    // focused pass further down takes the sun as its first light but samples only the focus light's own map (section 9.10).
+    // The god-ray volume reads the cascades: when it is due, they are left out only if the DLL says the volume may go with
+    // them, and the DLL is then told what the volume would have been (it may draw the shafts itself).
+    int f4rhiSunPlan = 0;
+    if (DAT_1438c938c && drawSun && !FUN_141ccb850()) {
+        f4rhiSunPlan = F4RHI_SunCascadePlan();
+        if (DAT_1467231d0 != 0 && !(f4rhiSunPlan & kF4SunPlanWithFocus))
+            f4rhiSunPlan = 0;
+        f4rhiSunPlan &= kF4SunPlanNoDraw | kF4SunPlanNoAccumulate | kF4SunPlanNoGodrays;
+        const bool godraysDue = DAT_1467232cd && sun->QIsGodrayEmitter() && sun->QGodrayIntensity() > 0.01f &&
+            DAT_1467232c8 > 0.01f;
+        if (f4rhiSunPlan && godraysDue) {
+            if (f4rhiSunPlan & kF4SunPlanNoGodrays)
+                F4RHI_SunGodraysBegin(sun, sunLight->light);
+            else
+                f4rhiSunPlan = 0;
+        }
+    }
+    const bool f4rhiNoCascades = f4rhiSunPlan != 0;
     if (DAT_1438c938c) {
         if (!FUN_141ccb850()) {
             sun->UpdateCameras(DAT_146723240);
-            sun->AccumulateFromLists(DAT_1467233c0);
+            if (!(f4rhiSunPlan & kF4SunPlanNoAccumulate))   // F4RHI: the cascade plan (see above)
+                sun->AccumulateFromLists(DAT_1467233c0);
         }
-        SetBlend(kBlendOff);
-        DAT_14384fd30.SetCurrentViewportForceToRenderTargetDimensions();
-        DAT_1461e0900.Flush();
-        DAT_14384fd30.SetCurrentRenderTarget(1, -1, kKeepTarget);
-        sun->RenderShadowMaps(7);
-        if (DAT_1467232cd && sun->QIsGodrayEmitter() &&
-            sun->QGodrayIntensity() > 0.01f && DAT_1467232c8 > 0.01f) {
-            NVGodrays::RenderVolume(sun, -1);
-            DAT_1467232cc = true;
+        if (!f4rhiNoCascades) {   // F4RHI: the cascades and the volume that reads them are drawn unless the plan leaves them out
+            SetBlend(kBlendOff);
+            DAT_14384fd30.SetCurrentViewportForceToRenderTargetDimensions();
+            DAT_1461e0900.Flush();
+            DAT_14384fd30.SetCurrentRenderTarget(1, -1, kKeepTarget);
+            sun->RenderShadowMaps(7);
+            if (DAT_1467232cd && sun->QIsGodrayEmitter() &&
+                sun->QGodrayIntensity() > 0.01f && DAT_1467232c8 > 0.01f) {
+                NVGodrays::RenderVolume(sun, -1);
+                DAT_1467232cc = true;
+            }
+        } else if (!(f4rhiSunPlan & kF4SunPlanNoAccumulate)) {
+            F4RHI_DropSunCascadePasses(sun);
         }
     } else {
         sun->ResetShadowDistances();
     }
+
+    // F4RHI: true when the bridge DLL supplies this frame's sun shadows. When the cascades were left out the sun is drawn
+    // with the technique that reads no cascade whatever the DLL answers here (stage 2 promises that stage 0 answers 1).
+    const bool f4rhiShadows = drawSun && DAT_1438c938c && F4RHI_SunShadows(0, 0) != 0;
+    // F4RHI: true when the bridge DLL applies ray-traced occlusion to the ambient light (which is then drawn on its own)
+    const bool f4rhiAO = !tiledAmbient && F4RHI_Ambient(0, 0) != 0;
 
     // Directional light, including stencil-bounded overrides and focused shadows.
     if (drawSun) {
@@ -797,12 +1027,15 @@ void DeferredLightsImpl() {
         FUN_1427d7000(DAT_146723350);
 
         unsigned int technique = 0x201;
-        if (DAT_1438c938c) {
+        // F4RHI: the unshadowed technique stays when the DLL supplies the sun's shadows or the cascades were left out
+        if (DAT_1438c938c && !f4rhiShadows && !f4rhiNoCascades) {
             technique = BSDFLightShaderCommonFeatures::ConvertFilterSettingToFeature(DAT_1438caf98) | 0x202;
             if (DAT_1438c99a8 == 3)
                 technique |= 0x8000000;
         }
-        if (!tiledAmbient && !hasFocusedShadows && (!DAT_1438c938c || DAT_1467231d0 == 0) &&
+        // F4RHI: ambient is kept out of the sun's draw when the DLL shadows the sun (its mask must not darken the
+        // ambient) or handles the ambient itself; the ambient pass further down then draws it
+        if (!f4rhiShadows && !f4rhiAO && !tiledAmbient && !hasFocusedShadows && (!DAT_1438c938c || DAT_1467231d0 == 0) &&
             DAT_1467231b0->ambientLightCount == 0)
             technique |= ambientTechnique;
 
@@ -836,10 +1069,13 @@ void DeferredLightsImpl() {
                 outside.flags.noBatch = false;
                 DrawPass(outside);
                 BSBatchRenderer::EndPass();
+                if (f4rhiShadows)
+                    F4RHI_SunShadows(1, DAT_146721bc7 ? 1 : 0);   // F4RHI: stage 1, the traced mask is multiplied into the light targets
             }
             SetStencil(kStencilOff);
         } else if (!IS_UNCOLORED(sunLight->light->diffuse) || (technique & ambientTechnique)) {
-            if (DAT_1467333e4 > 0.0f && DAT_1438c938c)
+            // F4RHI: as for the technique above: this bit reads the cascades too
+            if (DAT_1467333e4 > 0.0f && DAT_1438c938c && !f4rhiShadows && !f4rhiNoCascades)
                 technique |= 0x1000000;
             SetStencil(kStencilGlobalLighting);
             SetBlend(kBlendAdditive);
@@ -848,6 +1084,8 @@ void DeferredLightsImpl() {
             fullScreen.flags.noBatch = false;
             DrawPass(fullScreen);
             BSBatchRenderer::EndPass();
+            if (f4rhiShadows)
+                F4RHI_SunShadows(1, DAT_146721bc7 ? 1 : 0);   // F4RHI: stage 1, the traced mask is multiplied into the light targets
             SetStencil(kStencilOff);
             SetBlend(kBlendOff);
         }
@@ -931,12 +1169,18 @@ void DeferredLightsImpl() {
     }
 
     // Ambient volumes and the screen-space ambient pass share the lighting targets.
-    if (hasFocusedShadows || (DAT_1438c938c && DAT_1467231d0 > 0) || DAT_1467231b0->ambientLightCount > 0) {
+    // F4RHI: the pass also runs when ambient was kept out of the sun's draw for the DLL (f4rhiShadows, f4rhiAO)
+    if (f4rhiShadows || f4rhiAO || hasFocusedShadows || (DAT_1438c938c && DAT_1467231d0 > 0) || DAT_1467231b0->ambientLightCount > 0) {
         DAT_14384fd30.SetCurrentRenderTarget(0, 0x21, kKeepTarget);
         if (DAT_146721bc7)
             DAT_14384fd30.SetCurrentRenderTarget(1, 0x22, kKeepTarget);
         DAT_14384fd30.SetCurrentDepthStencilTarget(1, kKeepTarget, 0, false);
         DAT_14384fd30.SetCurrentViewportDefault();
+        bool f4rhiAmbient = false;   // F4RHI: stage 1 of F4RHI_Ambient: the ambient passes below go to scratch targets
+        if (f4rhiAO) {
+            DAT_1461e0900.Flush();
+            f4rhiAmbient = F4RHI_Ambient(1, DAT_146721bc7 ? 1 : 0) != 0;
+        }
         if (DAT_1467231b0->ambientLightCount > 0) {
             for (unsigned int i = 0; i < DAT_1467231b0->ambientListSize; ++i) {
                 BSLight* light = DAT_1467231b0->GetAmbientLight(i);
@@ -1000,17 +1244,49 @@ void DeferredLightsImpl() {
             DrawPass(global);
             BSBatchRenderer::EndPass();
         }
+        if (f4rhiAmbient) {   // F4RHI: stage 2: the DLL adds the scratch picture to the light targets
+            BSBatchRenderer::EndPass();
+            DAT_1461e0900.Flush();
+            F4RHI_Ambient(2, DAT_146721bc7 ? 1 : 0);
+        }
     }
     SetStencil(kStencilOff);
+
+    // F4RHI: are the local lights the bridge DLL's this frame? (asked once; 0 without it)
+    int f4rhiLightsPlan = 0;
+    if (DAT_1467231b0->pointLightCount > 0 || DAT_1467231b0->shadowLightCount) {
+        f4rhiLightsPlan = F4RHI_LightShadows(0, nullptr, 0, DAT_146721bc7 ? 1 : 0);
+        if (f4rhiLightsPlan < 0 || !(f4rhiLightsPlan & kF4LightsOn))
+            f4rhiLightsPlan = 0;
+    }
 
     // Stencilled light volumes break up the immediate point-light batch.
     if (DAT_1467231b0->pointLightCount > 0) {
         BSDFLightShader* shader = static_cast<BSDFLightShader*>(BSShaderManager::GetShader(5));
         bool newBatch = true;
+        // F4RHI: the lights about to be drawn, for the ray-traced visibility pass
+        BSLight* f4rhiLights[32];
+        int f4rhiCount = 0;
+        for (unsigned int i = 0; i < DAT_1467231b0->pointListSize && f4rhiCount < 32; ++i) {
+            BSLight* light = FUN_1428117e0(DAT_1467231b0, i);
+            if (light->renderIndex == 0xff || (DAT_14672327c && light->renderIndex == 0xfe))
+                continue;
+            f4rhiLights[f4rhiCount++] = light;
+        }
+        const int f4rhiSecond = DAT_146721bc7 ? 1 : 0;
+        const bool f4rhiLocal = !f4rhiLightsPlan && f4rhiCount > 0 && F4RHI_LocalLights(0, f4rhiLights, f4rhiCount, f4rhiSecond) != 0;
         for (unsigned int i = 0; i < DAT_1467231b0->pointListSize; ++i) {
             BSLight* light = FUN_1428117e0(DAT_1467231b0, i);
             if (light->renderIndex == 0xff || (DAT_14672327c && light->renderIndex == 0xfe))
                 continue;
+            bool f4rhiThis = false;   // F4RHI: (F4RHI_LocalLights route) this light is drawn into scratch targets
+            if (f4rhiLocal) {
+                // what was batched so far goes to the real targets; this light is drawn on its own
+                BSBatchRenderer::EndPass();
+                DAT_1461e0900.Flush();
+                f4rhiThis = F4RHI_LocalLights(1, &light, 1, f4rhiSecond) != 0;
+                newBatch = true;
+            }
             bool useStencil = light->drawStencil;
             unsigned int technique = 4;
             if (light->lightKind == 6)
@@ -1025,6 +1301,12 @@ void DeferredLightsImpl() {
                 technique |= 0x8000;
             if (light->projectedTexture)
                 technique |= 0x1000;
+            // F4RHI: a light the bridge DLL takes is not drawn here (its lens flare is queued as usual)
+            if (f4rhiLightsPlan && F4RHI_LightShadows(1, light, technique, f4rhiSecond) != 0) {
+                if (light->lensFlare)
+                    BSImagespaceShaderLensFlare::QueueLight(light);
+                continue;
+            }
             BSGeometry* volume = light->volume;
             if (volume)
                 volume->IncRefCount();
@@ -1055,6 +1337,12 @@ void DeferredLightsImpl() {
                 BSBatchRenderer::Draw(&point);
                 newBatch = false;
             }
+            if (f4rhiThis) {   // F4RHI: stage 2 of F4RHI_LocalLights for this light
+                BSBatchRenderer::EndPass();
+                DAT_1461e0900.Flush();
+                F4RHI_LocalLights(2, &light, 1, f4rhiSecond);
+                newBatch = true;
+            }
             if (DAT_146721c1c == 0x20) {
                 SetBlend(kBlendAdditive);
                 BSGeometry* sphere = static_cast<BSDFLightShader*>(BSShaderManager::GetShader(5))->debugSphere;
@@ -1077,6 +1365,18 @@ void DeferredLightsImpl() {
 
     // Recheck queued shadow lights against the current camera and portal visibility.
     if (DAT_1467231b0->shadowLightCount) {
+        // F4RHI: the shadow-casting local lights are traced too; a traced one is drawn with the unshadowed technique and
+        // through the ray-traced mask (its shadow maps are still rendered: their views feed the ray tracing scene)
+        BSLight* f4rhiShadowLights[32];
+        int f4rhiShadowCount = 0;
+        for (unsigned int i = 0; i < DAT_1467231b0->shadowListSize && f4rhiShadowCount < 32; ++i) {
+            BSLight* light = FUN_142811800(DAT_1467231b0, i);
+            if ((light->light->flags & 1) || light->skipShadow)
+                continue;
+            f4rhiShadowLights[f4rhiShadowCount++] = light;
+        }
+        const int f4rhiSecond = DAT_146721bc7 ? 1 : 0;
+        const bool f4rhiShadowTraced = !f4rhiLightsPlan && f4rhiShadowCount > 0 && F4RHI_LocalLights(0, f4rhiShadowLights, f4rhiShadowCount, f4rhiSecond) != 0;
         for (unsigned int i = 0; i < DAT_1467231b0->shadowListSize; ++i) {
             BSLight* light = FUN_142811800(DAT_1467231b0, i);
             BSShadowLight* shadow = static_cast<BSShadowLight*>(light);
@@ -1088,11 +1388,50 @@ void DeferredLightsImpl() {
             DAT_1467231b0->UpdateQueuedLight(shadow);
             if (light->renderIndex == 0xff || (light->light->flags & 1))
                 continue;
-            shadow->Accumulate(&DAT_1467233c0);
+            // F4RHI: a shadow light the bridge DLL takes is lit and shadowed by it: its own draw is left out, and with the
+            // plan's leave its shadow maps too (the scene's accumulation into them, and their draws) unless something
+            // else of this frame reads them: the spot's god-ray volume or its volumetric scattering, both below.
+            bool f4rhiTaken = false;
+            bool f4rhiNoMapDraw = false;
+            bool f4rhiNoMapAccumulate = false;
+            if (f4rhiLightsPlan && shadow->shadowMaps->renderTarget != -1) {
+                unsigned int plain = shadow->IsSpot() ? 0x400 : 4;
+                if (light->feature11)
+                    plain |= 0x800;
+                else if (light->feature9)
+                    plain |= 0x200;
+                if (light->feature14)
+                    plain |= 0x4000;
+                if (light->feature15)
+                    plain |= 0x8000;
+                if (light->projectedTexture)
+                    plain |= 0x1000;
+                f4rhiTaken = F4RHI_LightShadows(1, light, plain | 0x80000000u, f4rhiSecond) != 0;
+                const bool mapsRead =
+                    (DAT_1467232cd && shadow->QIsGodrayEmitter() && shadow->IsSpot() && shadow->QGodrayIntensity() > 0.01f &&
+                     DAT_1467232c8 > 0.01f) ||
+                    (shadow->drawVolumetricScattering && shadow->IsSpot());
+                f4rhiNoMapDraw = f4rhiTaken && (f4rhiLightsPlan & kF4LightsNoMapDraw) && !mapsRead;
+                f4rhiNoMapAccumulate = f4rhiNoMapDraw && (f4rhiLightsPlan & kF4LightsNoMapAccumulate);
+            }
+            if (!f4rhiNoMapAccumulate)
+                shadow->Accumulate(&DAT_1467233c0);
+            if (f4rhiNoMapDraw) {
+                // nothing of this light is drawn: its accumulators give up what they took, as drawing would have left them
+                if (!f4rhiNoMapAccumulate)
+                    F4RHI_DropSunCascadePasses(shadow);
+                if (light->lensFlare)
+                    BSImagespaceShaderLensFlare::QueueLight(light);
+                continue;
+            }
 
             if (shadow->shadowMaps->renderTarget != -1) {
                 unsigned int technique = shadow->IsDualParabolic() ? 8 : (shadow->IsParabolic() ? 0x10 : 0x20);
                 technique |= BSDFLightShaderCommonFeatures::ConvertFilterSettingToFeature(DAT_1438caf9c);
+                // F4RHI: (F4RHI_LocalLights route) stage 3: is this shadow light traced? Then it is drawn unshadowed
+                const bool f4rhiTraced = f4rhiShadowTraced && F4RHI_LocalLights(3, &light, 1, f4rhiSecond) != 0;
+                if (f4rhiTraced)
+                    technique = shadow->IsSpot() ? 0x400 : 4;
                 if (light->feature11)
                     technique |= 0x800;
                 else if (light->feature9)
@@ -1130,7 +1469,12 @@ void DeferredLightsImpl() {
                     DAT_14384fd30.SetCurrentDepthStencilTarget(1, kKeepTarget, 0, false);
                     DAT_14384fd30.SetCurrentViewportDefault();
                     DAT_1461e0900.Flush();
+                    // F4RHI: stage 1 of F4RHI_LocalLights for a traced shadow light: its draw goes to scratch targets
+                    const bool f4rhiThis = f4rhiTraced && F4RHI_LocalLights(1, &light, 1, f4rhiSecond) != 0;
 
+                    if (f4rhiTaken) {
+                        // F4RHI: the maps were drawn for their other readers; the light itself is the bridge DLL's
+                    } else {
                     if (useStencil) {
                         shadowed.technique |= stencilTechnique;
                         DAT_1461e0900.DepthStencilStateSetExMode(kStencilVolumeFront);
@@ -1148,7 +1492,12 @@ void DeferredLightsImpl() {
                     DAT_1461e0900.AlphaBlendStateSetMode(kBlendAdditive);
                     DrawPass(shadowed);
                     BSBatchRenderer::EndPass();
+                    if (f4rhiThis) {   // F4RHI: stage 2, the scratch picture added where the light is visible
+                        DAT_1461e0900.Flush();
+                        F4RHI_LocalLights(2, &light, 1, f4rhiSecond);
+                    }
                     DAT_1461e0900.DepthStencilStateSetExMode(kStencilOff);
+                    }   // F4RHI: end of "if (f4rhiTaken) ... else"
 
                     if (DAT_146721c1c == 0x20) {
                         volume->world.m_Translate = light->light->world.m_Translate;
@@ -1190,6 +1539,13 @@ void DeferredLightsImpl() {
                 BSImagespaceShaderLensFlare::QueueLight(light);
         }
         static_cast<BSDFLightShader*>(BSShaderManager::GetShader(5))->RestoreGeometry(nullptr);
+    }
+
+    // F4RHI: the bridge DLL adds the light of the local lights it took (the light targets are still the bound ones)
+    if (f4rhiLightsPlan) {
+        BSBatchRenderer::EndPass();
+        DAT_1461e0900.Flush();
+        F4RHI_LightShadows(2, nullptr, 0, DAT_146721bc7 ? 1 : 0);
     }
 
     SetBlend(kBlendOff);

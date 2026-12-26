@@ -3,6 +3,7 @@
 #include "f4_common.h"
 #include <memory>
 #include "BSSpinLock.h"
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x141371e70
 namespace f4m_141371e70 {
@@ -211,7 +212,16 @@ void GameVM::UpdateTime()
     BSAutoLock<BSSpinLock> guard(timeLock);
     if (!isPaused) {
         const float seconds = DAT_145b5b6d0 > 0.0f ? DAT_145b5b6d0 : 0.0f;
-        const uint32_t milliseconds = static_cast<uint32_t>(seconds * 1000.0f);
+        uint32_t milliseconds = static_cast<uint32_t>(seconds * 1000.0f);
+        // F4RHI: the fraction of a millisecond is dropped every frame. With whole-millisecond deltas there is none; with
+        // the precise delta (F4RHI_FT_PRECISE_DELTA) the script clocks would lose up to a millisecond a frame (4% at
+        // 160 frames a second, 14% at 144), so the fraction is carried to the next frame. Under timeLock.
+        if ((F4RHI_FrameTime() & F4RHI_FT_PRECISE_DELTA) != 0) {
+            static float s_fCarry = 0.0f;
+            const float exact = seconds * 1000.0f + s_fCarry;
+            milliseconds = static_cast<uint32_t>(exact);
+            s_fCarry = exact - static_cast<float>(milliseconds);
+        }
         realTime += milliseconds;
         if (!DAT_145aa4278->menuMode) {
             gameTime += milliseconds;

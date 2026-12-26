@@ -338,19 +338,22 @@ void FUN_141cb7930(BSTextureStreamer::LocalHeap* heap, BSTextureStreamer::LocalH
 
 namespace BSTextureStreamer
 {
+// F4RHI: 128 MB (0x8000000), the game's own 32 MB (0x2000000). Every read of the texture streamer lands here, and a 4K
+// texture takes a third of the game's size: two to four reads at a time, and nothing for the helper threads to unpack
+// ahead. The end is also known to Allocate 0x141cb4380 and Deallocate 0x141cb60b0. docs/port/CHANGES.md 3.12.
 // src: PC_PDB_2019 0x141cb26c0
 LocalHeap::LocalHeap()
 {
-    char* base = (char*)VirtualAlloc(0, 0x2000000, MEM_RESERVE, PAGE_READWRITE);
+    char* base = (char*)VirtualAlloc(0, 0x8000000, MEM_RESERVE, PAGE_READWRITE);
     uint64_t zero = 0;
     pMemoryBase = base;
     pFreeList = 0;
     uiFreeBlocks = 0;
     uiAllocatedBlocks = 0;
-    if (VirtualAlloc(base, 0x2000000, MEM_COMMIT, PAGE_READWRITE) != 0)
+    if (VirtualAlloc(base, 0x8000000, MEM_COMMIT, PAGE_READWRITE) != 0)
     {
         FreeBlock* block = (FreeBlock*)pMemoryBase;
-        block->Size = 0x1fffff0;
+        block->Size = 0x7fffff0;
         block->pNext = 0;
         InsertFreeBlock(block);
     }

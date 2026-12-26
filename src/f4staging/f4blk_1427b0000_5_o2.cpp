@@ -6,6 +6,7 @@
 #include "NiPoint3.h"
 #include "BSScrapArray.h"
 #include <stdint.h>
+#include "f4rhi_umbra.h"   // F4RHI: F4RHI_Umbra() (f4rhi.dll, switches F4RHI_UMBRA_*); answers 0 without the DLL
 
 // @f4 0x1427b5070
 namespace f4m_1427b5070 {
@@ -706,6 +707,10 @@ int FUN_1428b5430(void* self, int mode, void* state, void* block, float a, float
 int FUN_1427b5a90(uint8_t* self)
 {
     uint8_t state[0x80];
+    // F4RHI: this tile's run is timed, and the query is in as many tiles as its launch said (4 unless F4RHI_UMBRA_JOBS)
+    const int tile = (int)*(uint32_t*)(self + 0x19214);
+    F4RHI_Umbra(kF4UmbraSliceBegin, tile);
+    const int tiles = F4RHI_UmbraJobs();
     if (DAT_14671ec40) {
         FUN_1428b85f0(self, DAT_14671ec40);
     }
@@ -714,8 +719,9 @@ int FUN_1427b5a90(uint8_t* self)
     FUN_1428b8760(state, *(void**)(self + 0x19200));
     int mode = DAT_14671ec30 ? 2 : 0;
     float a = DAT_14671ec31 ? DAT_1438c41b8 : DAT_14671ec34;
-    int result = FUN_1428b5430(self, mode, state, self + 0x19000, a, DAT_1438c4178, 0, *(uint32_t*)(self + 0x19214), 4, 0);
+    int result = FUN_1428b5430(self, mode, state, self + 0x19000, a, DAT_1438c4178, 0, *(uint32_t*)(self + 0x19214), tiles, 0);
     *(int*)(self + 0x19210) = result;
+    F4RHI_Umbra(kF4UmbraSliceEnd, tile);   // F4RHI: timing mark
     return result;
 }
 }   // namespace f4m_1427b5a90

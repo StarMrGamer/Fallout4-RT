@@ -7,6 +7,7 @@
 #include "MemoryManager.h"
 #include "NiPoint3.h"
 #include <new>
+#include "f4rhi_umbra.h"   // F4RHI: F4RHI_Umbra() (f4rhi.dll, switches F4RHI_UMBRA_*); answers 0 without the DLL
 
 // @f4 0x1427ae4b0
 #pragma push_macro("BSSCRAPARRAY_SPECIAL_MEMBERS")
@@ -313,6 +314,15 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                                       ObjectArena* apOUTRainVisibleObjects)
 {
     bool bResult = false;
+    // F4RHI (docs/port/umbra_query.md): the whole function is timed; the sun's shadow-caster query is left out when the
+    // bridge DLL says nothing will read its lists this frame (F4RHI_UMBRA_NOSHADOW: the cascades are neither drawn nor
+    // accumulated). The lists are then empty, as BSPreCulledObjects left them at the end of the last frame. With the
+    // cascades left out that half of the query was computed and thrown away, and the main thread waited for it.
+    // F4RHI_UMBRA_NOSHADOW is on in the play configuration; without f4rhi.dll F4RHI_Umbra answers 0 and the function
+    // is the original.
+    F4RHI_Umbra(kF4UmbraEnter, 0);
+    if (abDirectionalShadow && F4RHI_Umbra(kF4UmbraSkipShadow, 0))
+        abDirectionalShadow = false;
     if (CurrentQueryMode != QUERY_NONE) {
         MemoryManager::AutoScrapBuffer qb(0x19000, 0x10);
         // pQuery, uiObjectCount and eError are not PDB locals (it lists frame locals only); the listing keeps them in
@@ -349,11 +359,14 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                                    DAT_1438c4178, 0, 0, 1, 0);
         } else {
             bool bLocked = FUN_141d0b400(DAT_1461e0900);
+            F4RHI_Umbra(kF4UmbraWaitBegin, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
             QueryDoneEvent.Wait();
             pQueryJobList->Reset();
+            F4RHI_Umbra(kF4UmbraWaitEnd, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
             if (bLocked)
                 FUN_141d0b410(DAT_1461e0900);
-            for (int i = 1; i < NUM_BACKGROUND_QUERIES; ++i)
+            const int iTiles = F4RHI_UmbraJobs();   // F4RHI: NUM_BACKGROUND_QUERIES unless the launch used more (F4RHI_UMBRA_JOBS)
+            for (int i = 1; i < iTiles; ++i)
                 pBackgroundQueriesA[0].CombineResult(pBackgroundQueriesA[i]);
             BackgroundQuery* pResult = pBackgroundQueriesA;
             const unsigned int* pVisibleBits = pResult->pVisibleBits;
@@ -404,6 +417,7 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                 }
 
                 if (abDirectionalShadow) {
+                    F4RHI_Umbra(kF4UmbraShadowBegin, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                     eError = FUN_1428aa810(pQuery, pShadowCuller, visibility,
                                            reinterpret_cast<const Umbra::Vector3*>(&aLightDirection),
                                            dynamicBoundsA.begin(), dynamicBoundsA.GetSize() / 2,
@@ -423,8 +437,10 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                         }
                         pShadowQueryJobList->Submit(0, false);
                         pBackgroundShadowQueriesA[0].DoQuery();
+                        F4RHI_Umbra(kF4UmbraShadowWaitBegin, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                         ShadowQueryDoneEvent.Wait();
                         pShadowQueryJobList->Reset();
+                        F4RHI_Umbra(kF4UmbraShadowWaitEnd, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                         for (int i = 0; i < NUM_BACKGROUND_SHADOW_QUERIES; ++i) {
                             int iCount = pBackgroundShadowQueriesA[i].Objects.getSize();
                             int* pObject = pBackgroundShadowQueriesA[i].Objects.getPtr();
@@ -449,10 +465,12 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                             DoDynamicObjectQuery<Umbra::ShadowCullerExt>(apCamera, pCuller, false,
                                                                          apOUTShadowVisibleObjects, 0);
                     }
+                    F4RHI_Umbra(kF4UmbraShadowEnd, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                 }
 
                 if (abDirectionalRain && afRainFarPlane > 0.0f) {
                     float maxraindist = afRainFarPlane;
+                    F4RHI_Umbra(kF4UmbraShadowBegin, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                     eError = FUN_1428aa810(pQuery, pRainCuller, visibility,
                                            reinterpret_cast<const Umbra::Vector3*>(&aRainDirection),
                                            dynamicBoundsA.begin(), dynamicBoundsA.GetSize() / 2, &maxraindist, 0, 0, 0);
@@ -471,8 +489,10 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                         }
                         pShadowQueryJobList->Submit(0, false);
                         pBackgroundShadowQueriesA[0].DoQuery();
+                        F4RHI_Umbra(kF4UmbraShadowWaitBegin, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                         ShadowQueryDoneEvent.Wait();
                         pShadowQueryJobList->Reset();
+                        F4RHI_Umbra(kF4UmbraShadowWaitEnd, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                         for (int i = 0; i < NUM_BACKGROUND_SHADOW_QUERIES; ++i) {
                             int iCount = pBackgroundShadowQueriesA[i].Objects.getSize();
                             int* pObject = pBackgroundShadowQueriesA[i].Objects.getPtr();
@@ -491,6 +511,7 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                         DoDynamicObjectQuery<Umbra::ShadowCullerExt>(apCamera, pRainCuller, false,
                                                                      apOUTRainVisibleObjects, 0);
                     }
+                    F4RHI_Umbra(kF4UmbraShadowEnd, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                 }
             }
             bResult = true;
@@ -500,6 +521,7 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
         CurrentQueryMode = QUERY_NONE;
     }
     TrySwapTomes();
+    F4RHI_Umbra(kF4UmbraExit, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
     return bResult;
 }
 }

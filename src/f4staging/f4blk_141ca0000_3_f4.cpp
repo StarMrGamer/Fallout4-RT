@@ -11,6 +11,7 @@
 #include "BSTEventSink.h"
 #include "BSNonReentrantSpinLock.h"
 #include "Setting.h"
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x141ca3080
 namespace f4m_141ca3080 {
@@ -669,6 +670,16 @@ bool IOManager::UpdateQueue()
             : iPostProcessMillisecondsLoadingQueuedPriority.uValue.u;
         __int64 iStartTime = BSPrecisionTimer::GetTimer();
         __int64 iTimeout = (__int64)(uiTime * DAT_143845850);
+        // F4RHI: the budget is milliseconds a frame, so the post-processing done a second, and its share of each frame
+        // (5 ms of a 6 ms frame at 160), grow with the frame rate. With F4RHI_FT_STREAMING the in-game budget (not the
+        // one used while a queued priority is being loaded behind a loading screen) is for a 1/60 s frame and is scaled
+        // to shorter frames, down to a quarter; the work done a second is then what it is at 60.
+        if (eLoadingQueuedPriority == IO_TASK_PRIORITY_COUNT && (F4RHI_FrameTime() & F4RHI_FT_STREAMING) != 0)
+        {
+            float fFrames = F4RHI_Frames(F4RHI_RealDelta);
+            if (fFrames > 0.0f && fFrames < 1.0f)
+                iTimeout = (__int64)((float)iTimeout * (fFrames < 0.25f ? 0.25f : fFrames));
+        }
         if (pUpdateSecondaryQueueCallback)
         {
             bResult = pUpdateSecondaryQueueCallback();

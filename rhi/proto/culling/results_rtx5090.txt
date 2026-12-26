@@ -1,0 +1,55 @@
+adapter 0: NVIDIA GeForce RTX 5090 (32187 MiB)
+adapter 1: AMD Radeon(TM) Graphics (485 MiB)
+adapter 2: Microsoft Basic Render Driver (0 MiB)
+using: NVIDIA GeForce RTX 5090
+targets 2560x1440, depth 0 near .. 1 far, pyramid 2048x1024 with 12 levels, 64 buckets
+
+=== 10000 objects (9 x 9 blocks, 713 vertices in the shared buffer) ===
+check, 64 frames (running, two sudden turns, twelve frames above the roofs); averages a frame:
+  two-phase                          in frustum    3619  truly visible     99  drawn    429 (phase 1:    287)  MISSED objects 0 in 0 frames, wrong pixels 0, equal-depth pixels 4
+                                     CPU reference of phase 2: disagrees with the GPU on 0 decisions, misses 0 visible objects; CPU time a frame: frustum 0.095 ms, pyramid test 0.240 ms
+  two-phase lean                     in frustum    3619  truly visible     99  drawn    429 (phase 1:    287)  MISSED objects 0 in 0 frames, wrong pixels 0, equal-depth pixels 4
+                                     CPU reference of phase 2: disagrees with the GPU on 0 decisions, misses 0 visible objects; CPU time a frame: frustum 0.094 ms, pyramid test 0.242 ms
+  one-phase (last frame's pyramid)   in frustum    3619  truly visible     99  drawn    428 (phase 1:      0)  MISSED objects 23 in 9 frames, wrong pixels 22673, equal-depth pixels 0
+timing, 120 frames of steady walking (first 20 dropped), ms a frame:
+                                              CPU      GPU     wall |  cull 1  draw 1 pyramid  cull 2  draw 2
+  brute (indirect, no culling)              0.024    0.414    0.985 |   0.001   0.413   0.000   0.000   0.000
+  brute lean                                0.019    0.079    0.369 |   0.001   0.078   0.000   0.000   0.000
+  direct (CPU frustum, 1 call per draw)     0.238    0.038    0.642 |   0.001   0.037   0.000   0.000   0.000   (CPU: frustum 0.096 + record 0.142, 3076 draws)
+  two-phase                                 0.066    0.089    0.458 |   0.004   0.044   0.034   0.004   0.004
+  one-phase (last frame's pyramid)          0.052    0.071    0.408 |   0.005   0.032   0.034   0.000   0.000
+  two-phase lean                            0.062    0.070    0.402 |   0.004   0.025   0.034   0.004   0.004
+
+=== 50000 objects (19 x 19 blocks, 713 vertices in the shared buffer) ===
+check, 64 frames (running, two sudden turns, twelve frames above the roofs); averages a frame:
+  two-phase                          in frustum   15920  truly visible     73  drawn    847 (phase 1:    492)  MISSED objects 0 in 0 frames, wrong pixels 0, equal-depth pixels 0
+                                     CPU reference of phase 2: disagrees with the GPU on 1 decisions, misses 0 visible objects; CPU time a frame: frustum 0.642 ms, pyramid test 2.088 ms
+  two-phase lean                     in frustum   15920  truly visible     73  drawn    847 (phase 1:    492)  MISSED objects 0 in 0 frames, wrong pixels 0, equal-depth pixels 0
+                                     CPU reference of phase 2: disagrees with the GPU on 1 decisions, misses 0 visible objects; CPU time a frame: frustum 0.549 ms, pyramid test 1.225 ms
+  one-phase (last frame's pyramid)   in frustum   15920  truly visible     73  drawn   1236 (phase 1:      0)  MISSED objects 12 in 6 frames, wrong pixels 30987, equal-depth pixels 0
+timing, 120 frames of steady walking (first 20 dropped), ms a frame:
+                                              CPU      GPU     wall |  cull 1  draw 1 pyramid  cull 2  draw 2
+  brute (indirect, no culling)              0.036    2.445    3.445 |   0.001   2.443   0.000   0.000   0.000
+  brute lean                                0.019    0.393    0.543 |   0.001   0.392   0.000   0.000   0.000
+  direct (CPU frustum, 1 call per draw)     0.969    0.137    1.246 |   0.001   0.135   0.000   0.000   0.000   (CPU: frustum 0.499 + record 0.469, 14834 draws)
+  two-phase                                 0.050    0.084    0.242 |   0.004   0.036   0.034   0.004   0.007
+  one-phase (last frame's pyramid)          0.041    0.088    0.239 |   0.007   0.047   0.034   0.000   0.000
+  two-phase lean                            0.047    0.079    0.231 |   0.004   0.028   0.039   0.004   0.004
+
+=== 200000 objects (37 x 37 blocks, 713 vertices in the shared buffer) ===
+check, 64 frames (running, two sudden turns, twelve frames above the roofs); averages a frame:
+  two-phase                          in frustum   59875  truly visible    149  drawn   3725 (phase 1:   1994)  MISSED objects 0 in 0 frames, wrong pixels 0, equal-depth pixels 9
+                                     CPU reference of phase 2: disagrees with the GPU on 9 decisions, misses 0 visible objects; CPU time a frame: frustum 1.949 ms, pyramid test 4.082 ms
+  two-phase lean                     in frustum   59875  truly visible    149  drawn   3725 (phase 1:   1994)  MISSED objects 0 in 0 frames, wrong pixels 0, equal-depth pixels 8
+                                     CPU reference of phase 2: disagrees with the GPU on 9 decisions, misses 0 visible objects; CPU time a frame: frustum 1.958 ms, pyramid test 4.904 ms
+  one-phase (last frame's pyramid)   in frustum   59875  truly visible    149  drawn   4176 (phase 1:      0)  MISSED objects 23 in 10 frames, wrong pixels 16641, equal-depth pixels 3
+timing, 120 frames of steady walking (first 20 dropped), ms a frame:
+                                              CPU      GPU     wall |  cull 1  draw 1 pyramid  cull 2  draw 2
+  brute (indirect, no culling)              0.029    8.883    9.166 |   0.001   8.882   0.000   0.000   0.000
+  brute lean                                0.022    2.353    2.539 |   0.006   2.347   0.000   0.000   0.000
+  direct (CPU frustum, 1 call per draw)     3.699    0.685    4.605 |   0.002   0.683   0.000   0.000   0.000   (CPU: frustum 1.979 + record 1.720, 57881 draws)
+  two-phase                                 0.038    0.102    0.235 |   0.005   0.046   0.035   0.009   0.006
+  one-phase (last frame's pyramid)          0.029    0.125    0.256 |   0.007   0.081   0.037   0.000   0.000
+  two-phase lean                            0.034    0.090    0.218 |   0.005   0.036   0.035   0.009   0.004
+
+PASS: two-phase culling never left out a visible object; its picture equals the reference but for pixels where two drawn objects have equal depth

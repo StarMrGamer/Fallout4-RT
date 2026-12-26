@@ -1104,7 +1104,12 @@ void BSWaterShader::SetupGeometry(BSRenderPass* apCurrentPass)
         unsigned int lightCount = apCurrentPass->QNumLights();
         if (techniqueLights < lightCount)
             lightCount = techniqueLights;
-        if (lightCount != 0 && DAT_146732e28->ConstantTable[15] != 0xFF) {
+        // F4RHI: the lamps a water surface reflects. The game asks here for constant 15, the number of lamps, and none of
+        // its water shaders has it (the number is part of the technique): so it never wrote the lamps' places and colours,
+        // and the shader lit the water with whatever the constant buffer held from another draw. Seen as a patch of
+        // bright pink or green on a river for single frames. Asked for instead: constant 16, the places, which every
+        // water shader with lamps has. No switch: there is nothing sensible to go back to (docs/port/water_lamps.md).
+        if (lightCount != 0 && DAT_146732e28->ConstantTable[16] != 0xFF) {
             NiPoint4* ppositions = reinterpret_cast<NiPoint4*>(
                 BSGraphics::gRenderer.GetShaderConstantPointer(DAT_146732e28, ppixelGroup, 16, lightCount));
             NiColorA* pcolors = reinterpret_cast<NiColorA*>(
@@ -1122,6 +1127,13 @@ void BSWaterShader::SetupGeometry(BSRenderPass* apCurrentPass)
                     float dimmer = pnilight->GetDimmer() * apCurrentPass->QLights()[light]->GetLODDimmer();  // Q14: the light dimmer product, kept for the bytes (the PDB lists no such local). In the earlier control the inline expression gave 5407 bytes and 365 differing rows versus 5447 and 258.
                     NiColor pcolor = pnilight->GetDiffuseColor().Linearize();
                     pcolors[light - 1] = pcolor * dimmer;
+                } else {   // F4RHI: a lamp that does not light water: black, at a radius that divides (the game left both unwritten)
+                    NiPoint4 noPosition;
+                    noPosition.Set(0.0f, 0.0f, 0.0f, 1.0f);
+                    ppositions[light - 1] = noPosition;
+                    NiColor black;
+                    black.r = black.g = black.b = 0.0f;
+                    pcolors[light - 1] = black;
                 }
             }
         }

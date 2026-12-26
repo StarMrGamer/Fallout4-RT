@@ -172,7 +172,7 @@ void* BSTextureStreamer::LocalHeap::Allocate(unsigned int auiSize)
                 pBlock->uiSize = auiSize | 0x8000000000000000ULL;
 
                 char* pRemainderEnd = reinterpret_cast<char*>(pRemainder) + (pRemainder->uiSize & uiSizeMask) + 0x10;
-                char* pHeapEnd = pMemoryBase + 0x2000000;
+                char* pHeapEnd = pMemoryBase + 0x8000000;   // F4RHI: 128 MB, see the constructor 0x141cb26c0
                 pFollowing = (pRemainderEnd < pHeapEnd) ? reinterpret_cast<FreeBlock*>(pRemainderEnd) : 0;
                 if (pFollowing)
                     pFollowing->pPrevious = pRemainder;

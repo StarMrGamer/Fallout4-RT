@@ -1,0 +1,474 @@
+{
+ "family": "DFComposite",
+ "notes": "Pixel parameters 7, 9 and 10 are in group 0 (b0, PerTechnique, written by SetupTechnique); the rest are in group 2 (b2, PerGeometry, written by SetupGeometry). Vertex id = technique & 0xffe07011 (0x1428deb50); pixel id = technique & 0xfffffbe9 with bit 0x10000 set when tiled lighting ran (0x1428deb60 / 0x142857c30).",
+ "idBits": {
+  "0x1": "TEXTURE",
+  "0x8": "BASE",
+  "0x10": "GEOMETRY",
+  "0x20": "ENVMAP",
+  "0x40": "FOG",
+  "0x80": "SSSSS_FIRST_PASS",
+  "0x100": "SSSSS_SECOND_PASS",
+  "0x200": "APPLY_AO",
+  "0x800": "SSLR",
+  "0x1000": "DECAL",
+  "0x2000": "DECALPROJ_NORMAL",
+  "0x4000": "DEBUG_SIMPLELIGHTING",
+  "0x8000": "UNDERWATER",
+  "0x10000": "TILED_LIGHTS",
+  "0x20000": "WETNESS",
+  "0x40000": "PARALLAX_OCCLUSION_MAPPING",
+  "0x80000": "PARALLAX_OCCLUSION_MAPPING_SHADOWS",
+  "0x100000": "WRITE_ALPHA_MASK"
+ },
+ "idBitsEvidence": "define list builder 0x1428de8c0 (f4blk_1428d0000_e_o2.cpp:204)",
+ "cbuffers": {
+  "vs": {
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "engine",
+    "evidence": "group 2 of 0x141d196d0; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp)",
+    "members": [
+     {
+      "index": 0,
+      "name": "World",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428de630 index 0; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp) :261-268 stores the geometry world matrix transposed"
+     },
+     {
+      "index": 1,
+      "name": "BufferStartIdx",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428de630 index 1 (decal vertex shaders, row 5.x read). The writer was not traced"
+     },
+     {
+      "index": 2,
+      "name": "QuadTransform",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428de630 index 2; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp) :298-305 writes (1, 1, 0, 0). No shipped record has it"
+     }
+    ]
+   }
+  },
+  "ps": {
+   "b0": {
+    "name": "PerTechnique",
+    "group": 0,
+    "source": "ggx",
+    "evidence": "ggx df_composite.hlsl names b0 PerTechnique; engine: group 0 of 0x141d196d0, mapped and bound to pixel slot 0 by BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :437, :538-549",
+    "members": [
+     {
+      "index": 7,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "SSSWidth",
+        "source": "inferred",
+        "evidence": "scales the blur step (ggx df_composite.hlsl SkinBlur)"
+       },
+       {
+        "comps": "y",
+        "name": "SSSDepthFalloff",
+        "source": "inferred",
+        "evidence": "scales the depth difference weight (ggx SkinBlur)"
+       },
+       {
+        "comps": "z",
+        "name": "SSSFirstPersonScale",
+        "source": "inferred",
+        "evidence": "added depth scale for first-person pixels (ggx SkinBlur)"
+       }
+      ],
+      "name": "SSSSSParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 7; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :471-479 writes x, y, z from 0x1438c9e60, 0x1438c9e78, 0x1438c9e90 for technique bit 0x100"
+     },
+     {
+      "index": 9,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "SSLRIntensity",
+        "source": "inferred",
+        "evidence": "multiplies the reflection colour of t14 (ggx 9: t14.rgb * cb0[1].x)"
+       }
+      ],
+      "name": "SSLRParams0",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 9; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :453-461 writes 0x1438c9d88, 9db8, 9dd0, 9de8 for bit 0x800"
+     },
+     {
+      "index": 10,
+      "fields": [
+       {
+        "comps": "z",
+        "name": "SSLRBlendScale",
+        "source": "inferred",
+        "evidence": "multiplies the hit weight t14.a (ggx 9: min(t14.a * cb0[2].z, 1))"
+       }
+      ],
+      "name": "SSLRParams1",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 10; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :462-469 writes 0x1438c9e00, 9e30, 9da0, 9e18"
+     }
+    ]
+   },
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "ggx",
+    "evidence": "ggx df_composite.hlsl names b2 PerGeometry; engine: group 2, BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp)",
+    "members": [
+     {
+      "index": 0,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "InvTargetSize",
+        "source": "engine",
+        "evidence": "1 / render target width, height"
+       },
+       {
+        "comps": "zw",
+        "name": "TargetSize",
+        "source": "engine",
+        "evidence": "render target width, height"
+       }
+      ],
+      "name": "VPOSOffset",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 0; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp) :253-260"
+     },
+     {
+      "index": 1,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "EnvmapScale",
+        "source": "engine",
+        "evidence": "name says R = envmap scale"
+       },
+       {
+        "comps": "y",
+        "name": "CubeMapIdx",
+        "source": "engine",
+        "evidence": "name says G = cube map index"
+       }
+      ],
+      "name": "EnvmapScaleR_CubeMapIdxG",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 1 (decal shaders); writer not traced. ggx 9: o2.z = sqrt(x * 0.02), o2.y = y / 255"
+     },
+     {
+      "index": 2,
+      "fields": [
+       {
+        "comps": "xyz",
+        "name": "SunDirectionView",
+        "source": "engine",
+        "evidence": "minus the sun world direction through the view matrix"
+       },
+       {
+        "comps": "w",
+        "name": "SunGlareScale",
+        "source": "inferred",
+        "evidence": "0x146722d2c; ggx Fog(): multiplies the sun term"
+       }
+      ],
+      "name": "SunDirection",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 2; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp) :307-322 for bit 0x40"
+     },
+     {
+      "index": 3,
+      "fields": [
+       {
+        "comps": "xyz",
+        "name": "SunColorRGB",
+        "source": "engine",
+        "evidence": "linear sun colour times dimmer"
+       },
+       {
+        "comps": "w",
+        "name": "SunGlarePower",
+        "source": "inferred",
+        "evidence": "0x1438c9d78; ggx Fog(): exponent of the sun term"
+       }
+      ],
+      "name": "SunColor",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 3; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp) :323-330"
+     },
+     {
+      "index": 4,
+      "name": "AlphaTestRef",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 4; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp) :269-285 from the alpha property threshold. No shipped record has it"
+     },
+     {
+      "index": 5,
+      "name": "DynamicResolutionParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 5 (decal shaders read xy); writer not traced"
+     },
+     {
+      "index": 6,
+      "name": "ParallaxOcclusion_ScaleR_MaxStepsG",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 6 (decal shaders with 0x40000); writer not traced"
+     },
+     {
+      "index": 8,
+      "name": "WetnessControl_Reflect",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFCompositeShaderPixelConstants name table 0x1428de6a0 index 8 (decal shaders with 0x20000); writer not traced"
+     }
+    ]
+   }
+  }
+ },
+ "textures": {
+  "vs": {
+   "t8": {
+    "name": "DecalBuffer",
+    "source": "inferred",
+    "evidence": "structured buffer of 224-byte records read by the decal vertex shaders (ids with 0x1000), indexed from BufferStartIdx; binding not traced"
+   }
+  },
+  "ps": {
+   "t0": {
+    "name": "tAlbedo",
+    "source": "ggx",
+    "evidence": "ggx df_composite.hlsl; engine DiffuseAlbedoSpecPowSampler (BSDFCompositeShader sampler name table 0x1428de7d0); BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :412 render target 26"
+   },
+   "t1": {
+    "name": "tNormal",
+    "source": "ggx",
+    "evidence": "ggx; engine NormalSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :413 render target 27"
+   },
+   "t2": {
+    "name": "tEnvmap",
+    "source": "ggx",
+    "evidence": "ggx; engine SSREnvSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :414 render target 29"
+   },
+   "t3": {
+    "name": "tMaterial",
+    "source": "ggx",
+    "evidence": "ggx; engine AmbientMatIDSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :415 render target 30"
+   },
+   "t4": {
+    "name": "tEmissive",
+    "source": "engine",
+    "evidence": "engine EmitSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :416-420 binds render target 31 (emissive) to slot 4. ggx df_composite.hlsl calls this slot tSpecular and slot 6 tEmissive: the two are swapped there (both are only added, so its parity test cannot tell)"
+   },
+   "t5": {
+    "name": "tDiffuse",
+    "source": "ggx",
+    "evidence": "ggx; engine LightSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :421 render target 33"
+   },
+   "t6": {
+    "name": "tSpecular",
+    "source": "engine",
+    "evidence": "engine SpecSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :425-430 binds render target 34 (specular light) to slot 6; see t4"
+   },
+   "t7": {
+    "name": "tDepth",
+    "source": "ggx",
+    "evidence": "ggx; engine DepthSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :447 depth-stencil 1"
+   },
+   "t8": [
+    {
+     "when": {
+      "idNone": "0x1000"
+     },
+     "name": "tCubes",
+     "source": "ggx",
+     "evidence": "ggx; engine EnvmapSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :510-524 binds the texture from 0x14289cc80 (cube map array) for bit 0x20"
+    },
+    {
+     "when": {
+      "idAny": "0x1000"
+     },
+     "name": "DecalBuffer",
+     "source": "inferred",
+     "evidence": "decal pixel shaders declare a structured buffer here (same slot as the decal vertex shaders)"
+    }
+   ],
+   "t9": [
+    {
+     "when": {
+      "idNone": "0x1000"
+     },
+     "name": "tOcclusion",
+     "source": "ggx",
+     "evidence": "ggx; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :531-536 binds render target 37 or 39 (ambient occlusion) for bit 0x200. The engine name of the slot is BaseSampler"
+    },
+    {
+     "when": {
+      "idAny": "0x1000"
+     },
+     "name": "tBase",
+     "source": "engine",
+     "evidence": "engine BaseSampler; decal shaders sample their diffuse texture here; BSDFCompositeShader::SetupGeometry 0x1428770a0 (f4blk_142870000_7_o2_mnipoint3a-nipoint3ops.cpp) SetTexture binds the material diffuse texture to slot 9"
+    }
+   ],
+   "t10": {
+    "name": "tScene",
+    "source": "ggx",
+    "evidence": "ggx; engine MainCopySampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :438-443 render target 2 for bits 0x800 / 0x100"
+   },
+   "t11": [
+    {
+     "when": {
+      "idNone": "0x1000"
+     },
+     "name": "tDiffuse2",
+     "source": "ggx",
+     "evidence": "ggx; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :422-424, :444 render target 35 (tiled diffuse light). The engine name of the slot is DecalNormalSampler"
+    },
+    {
+     "when": {
+      "idAny": "0x1000"
+     },
+     "name": "tDecalNormal",
+     "source": "engine",
+     "evidence": "engine DecalNormalSampler; decal shaders"
+    }
+   ],
+   "t12": [
+    {
+     "when": {
+      "idNone": "0x1000"
+     },
+     "name": "tSpecular2",
+     "source": "ggx",
+     "evidence": "ggx; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :431-434 render target 36 (tiled specular light). The engine name of the slot is DecalSpecSampler"
+    },
+    {
+     "when": {
+      "idAny": "0x1000"
+     },
+     "name": "tDecalSpec",
+     "source": "engine",
+     "evidence": "engine DecalSpecSampler; decal shaders"
+    }
+   ],
+   "t13": {
+    "unused": true,
+    "name": "tSSR",
+    "source": "engine",
+    "evidence": "engine SSRSampler; never declared by a shipped shader"
+   },
+   "t14": {
+    "name": "tReflection",
+    "source": "ggx",
+    "evidence": "ggx; engine SSRBlendSampler; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) :525-529 render target 7 for bits 0x20 + 0x800"
+   },
+   "t15": {
+    "name": "tLinearDepth",
+    "source": "ggx",
+    "evidence": "ggx df_composite.hlsl (its meaning is inferred there from use); only ids with 0x100; the engine name table ends at 14 and the binding was not found"
+   }
+  }
+ },
+ "samplers": {
+  "ps": {
+   "s0": {
+    "name": "DiffuseAlbedoSpecPowSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 0"
+   },
+   "s1": {
+    "name": "NormalSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 1"
+   },
+   "s2": {
+    "name": "SSREnvSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 2"
+   },
+   "s3": {
+    "name": "AmbientMatIDSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 3"
+   },
+   "s4": {
+    "name": "EmitSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 4"
+   },
+   "s5": {
+    "name": "LightSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 5"
+   },
+   "s6": {
+    "name": "SpecSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 6"
+   },
+   "s7": {
+    "name": "DepthSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 7"
+   },
+   "s8": {
+    "name": "EnvmapSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 8; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) address 0, filter 3"
+   },
+   "s9": {
+    "name": "BaseSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 9; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) filter 3, or (0, 1) for the occlusion target"
+   },
+   "s10": {
+    "name": "MainCopySampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 10"
+   },
+   "s11": {
+    "name": "DecalNormalSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 11"
+   },
+   "s12": {
+    "name": "DecalSpecSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 12"
+   },
+   "s13": {
+    "unused": true,
+    "name": "SSRSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 13; never declared"
+   },
+   "s14": {
+    "name": "SSRBlendSampler",
+    "source": "engine",
+    "evidence": "BSDFCompositeShader sampler name table 0x1428de7d0 index 14; BSDFCompositeShader SetupTechnique 0x1428766f0 (f4blk_142870000_6_o2.cpp) SetSampler(14, 0, 2)"
+   },
+   "s15": {
+    "name": "LinearDepthSampler",
+    "source": "inferred",
+    "evidence": "pairs with t15; no engine name"
+   }
+  }
+ }
+}

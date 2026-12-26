@@ -6,6 +6,7 @@
 #include "BSTEventSink.h"
 #include "IAnimationGraphManagerHolder.h"
 #include <math.h>
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x14127b2b0
 namespace f4m_14127b2b0 {
@@ -176,6 +177,11 @@ void PowerArmorGeometry::UpdateRadsMeter()
         float fSmoother = fRadiationSmoother * 9.0f;
         fSmoother = fSmoother + fRads;
         fSmoother = fSmoother * 0.1f;
+        // F4RHI: 90% old, 10% new every frame; with F4RHI_FT_FACTORS the same per 1/60 s
+        if ((F4RHI_FrameTime() & F4RHI_FT_FACTORS) != 0) {
+            const float fKeep = F4RHI_Pow(0.9f, F4RHI_Frames(F4RHI_AppDelta));
+            fSmoother = fRadiationSmoother * fKeep + fRads * (1.0f - fKeep);
+        }
         fRadiationSmoother = fSmoother;
 
         if (!(uiGuard & 1)) {
@@ -186,7 +192,11 @@ void PowerArmorGeometry::UpdateRadsMeter()
         }
         FUN_14081d410(this, DAT_145adb870, fRadiationSmoother);
     } else if (uiSourceCount == 0 && fRadiationSmoother > 0.0f) {
-        fRadiationSmoother = fRadiationSmoother * 9.0f * 0.1f;
+        // F4RHI: the decay with no source, 90% kept every frame; with F4RHI_FT_FACTORS, 90% kept per 1/60 s
+        if ((F4RHI_FrameTime() & F4RHI_FT_FACTORS) != 0)
+            fRadiationSmoother = fRadiationSmoother * F4RHI_Pow(0.9f, F4RHI_Frames(F4RHI_AppDelta));
+        else
+            fRadiationSmoother = fRadiationSmoother * 9.0f * 0.1f;
         if (!(fabsf(fRadiationSmoother) > 0.001f))
             fRadiationSmoother = 0.0f;
         FUN_14081d410(this, QfHUD_RadsDial(), fRadiationSmoother);

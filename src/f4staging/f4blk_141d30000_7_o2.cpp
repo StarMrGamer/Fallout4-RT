@@ -183,6 +183,31 @@ extern void FUN_141d49820(BSD3DResourceCreator *self,
                           BSGraphics::Texture *__restrict apTexture);
 extern void FUN_141d09930(const BSGraphics::Texture *apTexture);
 
+// F4RHI: the upgrade of a streamed texture that is already shown (the branch that queues a deferred copy for the
+// creator thread, BSD3DResourceCreator::CreateDeferredTextureCopyRequested 0x141d4aaa0) has no pace of its own: the
+// streamer sends them as fast as it reads them. When f4rhi.dll exports F4RHI_GameTexPace it is told the size of each
+// upgrade before it is queued, and may hold this thread until the next present (F4RHI_GAME_TEXPACE, default off; never
+// longer than 25 ms, never on the presenting thread). The first create of a texture and the immediate path of a load
+// (DAT_1465422a1) are not touched. No DLL or no export: nothing. docs/port/CHANGES.md 3.12; dev notes hitches.md, "The game's share".
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_GameTexPace_t(unsigned int bytes);
+static void F4RHI_TexPace(unsigned int bytes)
+{
+    static F4RHI_GameTexPace_t* s_pPace = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pPace = reinterpret_cast<F4RHI_GameTexPace_t*>(GetProcAddress(hrhi, "F4RHI_GameTexPace"));
+            s_bLooked = true;
+        }
+    }
+    if (s_pPace)
+        s_pPace(bytes);
+}
+
 namespace BSGraphics {
 // src: PC_PDB_2019 0x141d37190
 void LoadTextureData(Texture *apTexture, const char *apData,
@@ -244,6 +269,7 @@ void LoadTextureData(Texture *apTexture, const char *apData,
     }
   } else {
     if (apTexture->texture) {
+      F4RHI_TexPace(auiDataSize - offset);   // F4RHI: see above
       FUN_141d495a0(DAT_14609bf80->D3DResourceCreator, apTexture, auiFirstMip,
                     srd);
       apTexture->extraState2 &= 2;

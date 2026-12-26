@@ -1,0 +1,441 @@
+{
+ "family": "DFLight",
+ "notes": "Pixel constants are written by parameter index; the row comes from the record constant table (byte / 4). All of them are in group 2 (b2, PerGeometry); SetupTechnique 0x1428c06a0 and SetupMaterial 0x1428c0760 write no constants. Pixel shader id = technique after 0x1428dbfc0; vertex shader id is always 0 (0x1428dbfb0).",
+ "idBits": {
+  "0x1": "DIRECTIONAL",
+  "0x2": "DIRECTIONAL + SHADOW",
+  "0x4": "POINTOMNI",
+  "0x8": "POINTOMNI + SHADOW",
+  "0x10": "POINTOMNI + SHADOW + HALFOMNI",
+  "0x20": "POINTSPOT + SHADOW",
+  "0x140": "OVERDRAW (stencil passes)",
+  "0x200": "SPECULAR (unless 0x800)",
+  "0x400": "SPOT",
+  "0x800": "ATTENUATION_ONLY",
+  "0x1000": "GOBOPROJECTION",
+  "0x2000": "POINTOMNI + HALFOMNI",
+  "0x4000": "IGNOREROUGHNESS",
+  "0x8000": "IGNORERIM",
+  "0x10000": "DIRSPLITS 1",
+  "0x20000": "AMBIENT",
+  "0x40000": "SHADOW_ONLY",
+  "0x80000": "FILTER_PCF1",
+  "0x100000": "FILTER_PCF9",
+  "0x200000": "FILTER_POISSON",
+  "0x400000": "FILTER_PCSS",
+  "0x800000": "FILTER_PCSSPOISSON",
+  "0x1000000": "BLENDSPLIT",
+  "0x4000000": "CHARACTER_LIGHT",
+  "0x8000000": "DIRSPLITS 3 (else 2)"
+ },
+ "idBitsEvidence": "define list builder 0x1428dbc10 (f4blk_1428d0000_b_o2.cpp:472); id reduction 0x1428dbfc0",
+ "cbuffers": {
+  "vs": {
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0 maps the cbuffer named PerGeometry to group 2; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) applies the group to slot 2",
+    "members": [
+     {
+      "index": 0,
+      "name": "WorldViewProj",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderVertexConstants name 0x1428db9a0; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp): WorldViewProjConstant = light volume world matrix times view-projection, or the screen matrix for full-screen passes"
+     }
+    ]
+   }
+  },
+  "ps": {
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "ggx",
+    "evidence": "ggx df_light.hlsl names b2 PerGeometry; engine: group 2 of 0x141d196d0, filled by BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) and BSDFLightShader::SetupPointLightGeometry 0x1428c37a0 (f4blk_1428c0000_3_o2.cpp)",
+    "members": [
+     {
+      "index": 0,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "InvTargetSize",
+        "source": "engine",
+        "evidence": "1 / (dynamic width ratio * target width), same for height; ggx 2.5 index 0"
+       }
+      ],
+      "name": "VPOSOffset",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 0; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :767-775 writes x, y = 1 / (dynamic ratio * render target size)"
+     },
+     {
+      "index": 1,
+      "fields": [
+       {
+        "when": {
+         "idAny": "0x3"
+        },
+        "comps": "xyz",
+        "name": "LightDirection",
+        "source": "engine",
+        "evidence": "sun: minus the world direction through the view matrix, i.e. view-space direction to the light"
+       },
+       {
+        "when": {
+         "idNone": "0x3"
+        },
+        "comps": "xyz",
+        "name": "LightPosition",
+        "source": "engine",
+        "evidence": "local light: view-space position (world position minus PosAdjust through the view matrix)"
+       },
+       {
+        "when": {
+         "idNone": "0x3"
+        },
+        "comps": "w",
+        "name": "LightRadius",
+        "source": "engine",
+        "evidence": "local light: NiLight m_kSpec.red, the radius"
+       }
+      ],
+      "name": "LightVector",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 1; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :863-874 (sun) and :1019 (local); BSDFLightShader::SetupPointLightGeometry 0x1428c37a0 (f4blk_1428c0000_3_o2.cpp)"
+     },
+     {
+      "index": 2,
+      "fields": [
+       {
+        "comps": "xyz",
+        "name": "LightColorRGB",
+        "source": "engine",
+        "evidence": "linear colour"
+       }
+      ],
+      "name": "LightColor",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 2; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :862-868 / :1024: diffuse colour to linear, times dimmer (local: times LOD fade; sun: times kModData.fDataA[16] unless bit 25)"
+     },
+     {
+      "index": 3,
+      "fields": [
+       {
+        "comps": "xyz",
+        "name": "Attenuation",
+        "source": "engine",
+        "evidence": "a0, a1, a2 of (1 - sat(a0 + a1 * sat(d / r)^a2))^2.2 (formula: ggx 2.4, verified)"
+       }
+      ],
+      "name": "LightAttenuation",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 3; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1028 NiPointLight::Attenuation(), three floats"
+     },
+     {
+      "index": 4,
+      "name": "ProjectedLightVector",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 4; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :875-878: the sun direction through the projection matrix. No shipped record has it"
+     },
+     {
+      "index": 5,
+      "fields": [
+       {
+        "comps": "xyz",
+        "name": "SpotAxis",
+        "source": "engine",
+        "evidence": "row 0 of the light rotation through the view matrix"
+       },
+       {
+        "comps": "w",
+        "name": "SpotCosOuter",
+        "source": "engine",
+        "evidence": "BSLight::fSpotParam[1]; ggx: cos of the outer angle"
+       }
+      ],
+      "name": "SpotData",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 5; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1007-1010"
+     },
+     {
+      "index": 6,
+      "name": "DirectionalAmbient",
+      "type": "float3x4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 6; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :787-813 writes a 4x4 (view transpose times ambient transform, tinted); the shaders read three rows and the fourth is overwritten by index 7 where present. ggx: rows 6-8 ambient matrix"
+     },
+     {
+      "index": 7,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "SplitDepth0",
+        "source": "engine",
+        "evidence": "device depth of cascade split 0"
+       },
+       {
+        "comps": "y",
+        "name": "CascadeIndex",
+        "source": "engine",
+        "evidence": "first cascade drawn by this pass (ucExtraParam); ggx: slice of the single map"
+       },
+       {
+        "comps": "z",
+        "name": "NextCascadeIndex",
+        "source": "engine",
+        "evidence": "cascade + 1 (box light: split 2 depth)"
+       },
+       {
+        "comps": "w",
+        "name": "SplitDepth3",
+        "source": "engine",
+        "evidence": "device depth of split 3 (box light: 1); ggx: far limit"
+       }
+      ],
+      "name": "SplitDistances",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 7; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :967-973"
+     },
+     {
+      "index": 8,
+      "name": "FadeDistances",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 8; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :942-952: device depths of the split and of split + blend distance (0x1467333e4), for this cascade (xy) and the next (zw, three maps only); ggx: limits in NDC z"
+     },
+     {
+      "index": 9,
+      "when": {
+       "idNone": "0x3"
+      },
+      "name": "ShadowMapProj",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 9; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1036-1045 and BSDFLightShader::SetupPointLightGeometry 0x1428c37a0 (f4blk_1428c0000_3_o2.cpp): inverse view times light projection, for the shadow map and the projected texture; ggx rows 11-14"
+     },
+     {
+      "index": 9,
+      "rows": "auto",
+      "maxRows": 9,
+      "when": {
+       "idAny": "0x3"
+      },
+      "name": "ShadowMapProj",
+      "type": "float4[9]",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 9; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :901-966 stores three rows per cascade (rows + 12 floats * cascade); ggx: rows 11-13 / 14-16 / 17-19 = u, v, depth per cascade"
+     },
+     {
+      "index": 10,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "ShadowBias",
+        "source": "engine",
+        "evidence": "fShadowBias * 0.00025 * 0x1467333e0, and the same * 0.6333 * 0x1438cb3ec"
+       },
+       {
+        "comps": "zw",
+        "name": "ShadowTexelSize",
+        "source": "engine",
+        "evidence": "sun: 1 / shadow map size; local: viewport size / map height^2; ggx: texel"
+       }
+      ],
+      "name": "ShadowSampleParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 10; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) SetShadowBias :753-756 and :893-900 / :1048-1058"
+     },
+     {
+      "index": 11,
+      "rows": "auto",
+      "maxRows": 3,
+      "name": "ShadowWorldScale",
+      "type": "float4[3]",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 11; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :918-937: per cascade (frustum width, height, near, far); read with a computed row. ggx rows 21-23"
+     },
+     {
+      "index": 12,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "ShadowFadeDistanceSq",
+        "source": "ggx",
+        "evidence": "ggx lighting_ggx.md section 8: 19.x / 24.x squared fade distance"
+       }
+      ],
+      "name": "ShadowFadeParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 12; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :974 (sun: 0x1467333dc squared) and :1059-1060 (local: 0x1467333d8 when the light fades with distance, else 1e8); ggx: squared fade distance in x"
+     },
+     {
+      "index": 13,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "SpotExponent",
+        "source": "engine",
+        "evidence": "BSLight::fSpotParam[0]"
+       },
+       {
+        "comps": "y",
+        "name": "ShadowAtlasCentre",
+        "source": "engine",
+        "evidence": "spot: rect centre x / map width; else 0.5 - that"
+       },
+       {
+        "comps": "z",
+        "name": "ShadowAtlasScale",
+        "source": "engine",
+        "evidence": "spot: half rect width / map width; else rect width / map width"
+       }
+      ],
+      "name": "ShadowLightParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 13; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1011-1012 and :1061-1074; BSDFLightShader::SetupPointLightGeometry 0x1428c37a0 (f4blk_1428c0000_3_o2.cpp)"
+     },
+     {
+      "index": 14,
+      "name": "CharacterLightParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 14; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1088-1089 copies the four floats at 0x146721f40"
+     },
+     {
+      "index": 15,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "DynamicResolutionRatio",
+        "source": "engine",
+        "evidence": "width and height ratio"
+       }
+      ],
+      "name": "DynamicResolutionParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 15; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :777-780 = (dynamic width ratio, height ratio, 0, 0)"
+     },
+     {
+      "index": 16,
+      "name": "WorldRainLevel",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSDFLightShaderPixelConstants::GetString 0x1428db9e0 index 16. No shipped record has it (the shaders read rain from PerFrame row 30)"
+     }
+    ]
+   }
+  }
+ },
+ "textures": {
+  "ps": {
+   "t0": {
+    "name": "tAlbedo",
+    "source": "ggx",
+    "evidence": "ggx df_light.hlsl; engine sampler name DiffuseAlbedoSpecPowSampler (sampler name table 0x1428dbb70); BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1091 binds render target 26"
+   },
+   "t1": {
+    "name": "tNormal",
+    "source": "ggx",
+    "evidence": "ggx df_light.hlsl; engine NormalSampler; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1093 binds render target 27"
+   },
+   "t2": {
+    "name": "tMaterial",
+    "source": "ggx",
+    "evidence": "ggx df_light.hlsl; engine AmbientMatIDSampler; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1092 binds render target 30"
+   },
+   "t3": {
+    "name": "tDepth",
+    "source": "ggx",
+    "evidence": "ggx df_light.hlsl; engine DepthSampler; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1094 binds depth-stencil 1"
+   },
+   "t4": {
+    "name": "tShadowDepth",
+    "source": "ggx",
+    "evidence": "ggx df_shadow.hlsl; engine ShadowMapSampler; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :976 / :1075 SetTextureDepth(4, shadow map)"
+   },
+   "t5": {
+    "name": "tShadowCompare",
+    "source": "ggx",
+    "evidence": "ggx df_shadow.hlsl; engine ShadowMapCompSampler; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :978 / :1076 the same shadow map with filter mode 4 (comparison)"
+   },
+   "t6": {
+    "unused": true,
+    "name": "tAO",
+    "source": "engine",
+    "evidence": "engine sampler name AOSampler (sampler name table 0x1428dbb70); no shipped shader declares it"
+   },
+   "t7": {
+    "name": "tProjected",
+    "source": "ggx",
+    "evidence": "ggx df_light.hlsl; engine GoboSampler; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :1081 / BSDFLightShader::SetupPointLightGeometry 0x1428c37a0 (f4blk_1428c0000_3_o2.cpp) bind BSLight::spGoboTexture"
+   },
+   "t8": {
+    "name": "tHDRLuminance",
+    "source": "engine",
+    "evidence": "engine sampler name HDRLuminance; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) :819-828 binds a render target from 0x1428cda60 for technique bit 26 (CHARACTER_LIGHT)"
+   }
+  }
+ },
+ "samplers": {
+  "ps": {
+   "s0": {
+    "name": "DiffuseAlbedoSpecPowSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 0; BSDFLightShader::SetupGeometry 0x1428c0780 (f4blk_1428c0000_0_f2...cpp) SetSampler(0, 0, 0)"
+   },
+   "s1": {
+    "name": "NormalSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 1; SetSampler(1, 0, 0)"
+   },
+   "s2": {
+    "name": "AmbientMatIDSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 2; SetSampler(2, 0, 0)"
+   },
+   "s3": {
+    "name": "DepthSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 3; SetSampler(3, 0, 0)"
+   },
+   "s4": {
+    "name": "ShadowMapSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 4; SetSampler(4, 0, 0)"
+   },
+   "s5": {
+    "name": "ShadowMapCompSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 5; SetSampler(5, 0, 4): comparison"
+   },
+   "s6": {
+    "unused": true,
+    "name": "AOSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 6; never declared"
+   },
+   "s7": {
+    "name": "GoboSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 7; SetTextureMode(7, 0, 1)"
+   },
+   "s8": {
+    "unused": true,
+    "name": "HDRLuminanceSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428dbb70 index 8 (HDRLuminance)"
+   }
+  }
+ }
+}

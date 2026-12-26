@@ -1,0 +1,199 @@
+{
+ "family": "DFTiledLighting",
+ "notes": "Compute set; no constant table (all three group bytes are 0). The 128-byte block is built on the stack by DeferredLightsImpl and sent with SetComputeConstants to the context compute buffer, which the context reset 0x141d11da0 binds to compute slot 0. Ids: 0 builds the per-tile frusta (u5), 3..18 are the culling shader for one thread-group size (id = light bins - 7, bins = clamp(ceil(sqrt(light count)), 10, 25)), 1 shades, 2 shades with the ambient term.",
+ "cbuffers": {
+  "cs": {
+   "b0": {
+    "name": "Tiled",
+    "source": "ggx",
+    "evidence": "ggx df_tiled.hlsl names b0 Tiled; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) :543-549 (struct), :674-735 (values)",
+    "members": [
+     {
+      "row": 0,
+      "comps": "x",
+      "name": "NearPlane",
+      "type": "float",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): camera frustum near"
+     },
+     {
+      "row": 0,
+      "comps": "y",
+      "name": "FarPlane",
+      "type": "float",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): camera frustum far"
+     },
+     {
+      "row": 0,
+      "comps": "z",
+      "name": "TilePitch",
+      "type": "float",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): tiles per row as float (ceil(width / 8))"
+     },
+     {
+      "row": 1,
+      "name": "FrustumLeftRightTopBottom",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): camera frustum left, right, top, bottom"
+     },
+     {
+      "row": 2,
+      "comps": "x",
+      "name": "LightCount",
+      "type": "float",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): number of light records; ggx 2.5 row 2"
+     },
+     {
+      "row": 2,
+      "comps": "y",
+      "name": "DepthScale",
+      "type": "float",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): written as 1; ggx 2.5 depth scale"
+     },
+     {
+      "row": 2,
+      "comps": "z",
+      "name": "TilesX",
+      "type": "float",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp); ggx df_tiled.hlsl uses c0[2].z as tiles per row"
+     },
+     {
+      "row": 2,
+      "comps": "w",
+      "name": "TilesY",
+      "type": "float",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp)"
+     },
+     {
+      "row": 3,
+      "comps": "xy",
+      "name": "InvTargetSize",
+      "type": "float2",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): 1 / width, 1 / height of the dynamic-resolution target; ggx 2.5 row 3.xy"
+     },
+     {
+      "row": 3,
+      "comps": "zw",
+      "name": "TileFrustumSize",
+      "type": "float2",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp): (right - left) / tilesX, (top - bottom) / tilesY"
+     },
+     {
+      "row": 4,
+      "when": {
+       "idIn": [
+        2
+       ]
+      },
+      "name": "DirectionalAmbient",
+      "type": "float3x4",
+      "source": "engine",
+      "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) :727-733: view-projection transpose times the ambient transform 0x146721c30, only when the ambient is folded in (id 2). ggx: cb0[4..6] ambient cube. Name taken from the DFLight parameter with the same content"
+     }
+    ]
+   }
+  }
+ },
+ "textures": {
+  "cs": {
+   "t0": {
+    "name": "tDepth",
+    "source": "ggx",
+    "evidence": "ggx df_tiled.hlsl; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) SetCSTextureDepthStencil(0, 1)"
+   },
+   "t1": {
+    "name": "tAlbedo",
+    "source": "ggx",
+    "evidence": "ggx; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) SetCSTextureRenderTarget(1, 26)"
+   },
+   "t2": {
+    "name": "tNormal",
+    "source": "ggx",
+    "evidence": "ggx; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) SetCSTextureRenderTarget(2, 27)"
+   },
+   "t3": {
+    "unused": true,
+    "name": "tEnvmap",
+    "source": "engine",
+    "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) SetCSTextureRenderTarget(3, 29); no shipped shader declares it"
+   },
+   "t4": {
+    "name": "tMaterial",
+    "source": "ggx",
+    "evidence": "ggx; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) SetCSTextureRenderTarget(4, 30)"
+   },
+   "t5": {
+    "name": "tTileFrusta",
+    "source": "inferred",
+    "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) CSSetStructuredBufferSR(5, 0x146723c18): the 8-byte records written by id 0 through u5; content inferred"
+   },
+   "t6": {
+    "name": "tLights",
+    "source": "ggx",
+    "evidence": "ggx df_tiled.hlsl StructuredBuffer<TiledLight>, 48 bytes; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) CSSetStructuredBufferSR(6, ...) after UpdateStructuredBuffer; records built by 0x14286dbd0"
+   },
+   "t7": {
+    "name": "tTiles",
+    "source": "ggx",
+    "evidence": "ggx df_tiled.hlsl StructuredBuffer<TileList>, 512 bytes (count, 127 indices); DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) CSSetStructuredBufferSR(7, 0x146723c10)"
+   }
+  }
+ },
+ "uavs": {
+  "cs": {
+   "u0": {
+    "when": {
+     "idIn": [
+      1,
+      2
+     ]
+    },
+    "name": "uDiffuse",
+    "source": "ggx",
+    "evidence": "ggx; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) SetCSUnorderedAccessTarget(0, 35)"
+   },
+   "u1": {
+    "when": {
+     "idIn": [
+      1,
+      2
+     ]
+    },
+    "name": "uSpecular",
+    "source": "ggx",
+    "evidence": "ggx; DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) SetCSUnorderedAccessTarget(1, 36)"
+   },
+   "u5": {
+    "name": "uTileFrusta",
+    "source": "inferred",
+    "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) CSSetStructuredBufferUAV(5, 0x146723c18) for id 0"
+   },
+   "u7": {
+    "name": "uTiles",
+    "source": "ggx",
+    "evidence": "DrawWorld::DeferredLightsImpl 0x1428529b0 (f4blk_142850000_2_f5_mnipoint3-nipoint4.cpp) CSSetStructuredBufferUAV(7, 0x146723c10) for the culling ids; ggx name tTiles for the same buffer"
+   }
+  }
+ },
+ "structs": {
+  "TiledLight": {
+   "bytes": 48,
+   "source": "ggx",
+   "evidence": "ggx df_tiled.hlsl (parity verified): uint flags (1 point, 2 ignore roughness, 4 ignore rim, 8 attenuation only, 16 specular); float3 position (view space); float radius; float3 colour; float3 attenuation; float pad. Built by 0x14286dbd0"
+  },
+  "TileList": {
+   "bytes": 512,
+   "source": "ggx",
+   "evidence": "ggx df_tiled.hlsl: uint count; uint index[127]"
+  }
+ }
+}

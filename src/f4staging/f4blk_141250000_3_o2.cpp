@@ -2,6 +2,7 @@
 // into their original files: standards Q8).
 #include "f4_common.h"
 #include <intrin.h>
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x141253590
 namespace f4m_141253590 {
@@ -148,6 +149,9 @@ void State_1412538e0::FUN_1412538e0(const Input_1412538e0* input)
 {
     if (DAT_1459da218->enabled) {
         float delta = DAT_1438051a8 * input->y;
+        // F4RHI: the stick zoom is a step per frame (the yaw below has the delta); with F4RHI_FT_FACTORS, per 1/60 s
+        if ((F4RHI_FrameTime() & F4RHI_FT_FACTORS) != 0)
+            delta *= F4RHI_Frames(DAT_145b5b6d4);
         if (DAT_14379a678)
             delta *= -1.0f;
         zoom -= delta;

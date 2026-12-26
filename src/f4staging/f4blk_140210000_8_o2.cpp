@@ -1,6 +1,7 @@
 // src/f4staging/f4blk_140210000_8_o2.cpp: Fallout 4 staging unit (functions of one address window and flag set, until the unit map moves them
 // into their original files: standards Q8).
 #include "f4_common.h"
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 
 // @f4 0x140218210
@@ -54,6 +55,10 @@ void FUN_140218210(bool positive, float amount, bool stepped)
         speed = -speed;
     }
     float delta = speed * amount;
+    // F4RHI: a fixed angle per button event, and a held button sends one every frame; with F4RHI_FT_INPUT the angle is
+    // for a 1/60 s frame and scaled to this frame's length
+    if ((F4RHI_FrameTime() & F4RHI_FT_INPUT) != 0)
+        delta *= F4RHI_Frames(F4RHI_RealDelta);
     DAT_1458df608 = delta;
 
     float angle = FUN_142936d50(DAT_1458df604 + delta, DAT_1458e09a8);

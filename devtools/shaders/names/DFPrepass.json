@@ -1,0 +1,1010 @@
+{
+ "family": "DFPrepass",
+ "notes": "G-buffer fill. Vertex, hull and domain shaders share one parameter index space (0x1428ddb10). Vertex: 6 and 25 in group 0, 5 in group 1, the rest in group 2. Pixel: 16 and 18 in group 0, the rest in group 2. Id reducers: vertex 0x1428de4c0 (& 0xffff2fff; 0x10000 and 0x800 both cleared when both set), hull 0x1428de4f0 and domain 0x1428de520 (id when 0x80000 or 0x100000, else 0), pixel 0x1428de550 (& 0xffffefe7); call sites in SetupTechnique. Pixel indices 10, 11, 12 (WetnessControl_Spec1..3) always sit 4, 8, 12 floats after index 8 and share offsets with other parameters, so they are treated as aliases of rows of the WetnessControl_Spec array. Named by the engine but in no shipped table: vertex 0 WorldViewProj, 4 ViewProj, 8 DisplacementData, 19 AdditionalParam, 26 Bones, 27 PreviousBones (b10 / b9 are used); pixel 0 AlphaTestRef, 5 WorldWetnessLevel, 6 WorldRainLevel.",
+ "idBits": {
+  "0x1": "VC",
+  "0x2": "TEXTURE",
+  "0x4": "SKINNED",
+  "0x8": "NORMALS",
+  "0x10": "BINORMAL_TANGENT",
+  "0x20": "LANDSCAPE",
+  "0x40": "EYE",
+  "0x80": "GRASS",
+  "0x100": "ALPHA_TEST",
+  "0x200": "LOD_LANDSCAPE",
+  "0x400": "TREE_ANIM (SPLINE with 0x800000)",
+  "0x800": "LOD_OBJECT_INSTANCED (SKEW_SPECULAR_ALPHA with 0x10000)",
+  "0x1000": "CHARACTER_LIGHT_MASK",
+  "0x2000": "MODELSPACENORMALS",
+  "0x4000": "GLOWMAP",
+  "0x8000": "BLEND",
+  "0x10000": "MENU_SCREEN (without 0x800)",
+  "0x20000": "HAIR",
+  "0x40000": "SKIN_TINT",
+  "0x80000": "TESSELLATE_DISP_HEIGHT",
+  "0x100000": "TESSELLATE_DISP_NORMALS",
+  "0x200000": "DISMEMBERMENT",
+  "0x400000": "DISMEMBERMENT_MEATCUFF",
+  "0x800000": "PIPBOY_SCREEN (without 0x400)",
+  "0x1000000": "ADDITIONAL_ALPHA_MASK",
+  "0x2000000": "LAND_LOD_BLEND",
+  "0x4000000": "GRADIENT_REMAP",
+  "0x8000000": "INSTANCED (MERGE_INSTANCED with 0x10000000)",
+  "0x10000000": "COMBINED (alone)",
+  "0x20000000": "CLIP_VOLUME",
+  "0x40000000": "BONE_TINTING",
+  "0x80000000": "FACE"
+ },
+ "idBitsEvidence": "define list builder 0x1428ddfd0",
+ "cbuffers": {
+  "vs": {
+   "b0": {
+    "name": "PerTechnique",
+    "group": 0,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSDFPrePassShader::SetupTechnique 0x142862000 (f4blk_142860000_2_o2_mnipoint3copy-nipoint3.cpp:197-305)",
+    "members": [
+     {
+      "index": 6,
+      "name": "HighDetailRange",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 6; BSDFPrePassShader::SetupTechnique 0x142862000 (f4blk_142860000_2_o2_mnipoint3copy-nipoint3.cpp:197-305) writes it to the technique group"
+     },
+     {
+      "index": 25,
+      "rows": 2,
+      "name": "ClipVolume",
+      "type": "float4[2]",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 25; BSDFPrePassShader::SetupTechnique 0x142862000 (f4blk_142860000_2_o2_mnipoint3copy-nipoint3.cpp:197-305): two rows (centre, extents) as in the Utility shader"
+     }
+    ]
+   },
+   "b1": {
+    "name": "PerMaterial",
+    "group": 1,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527)",
+    "members": [
+     {
+      "index": 5,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "TexcoordOffsetUV",
+        "source": "engine",
+        "evidence": "uv offset"
+       },
+       {
+        "comps": "zw",
+        "name": "TexcoordScaleUV",
+        "source": "engine",
+        "evidence": "uv scale"
+       }
+      ],
+      "name": "TexcoordOffset",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 5; BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527)"
+     }
+    ]
+   },
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "inferred",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located",
+    "members": [
+     {
+      "index": 1,
+      "name": "World",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 1; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 2,
+      "name": "PreviousWorld",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 2; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located. Three rows are read"
+     },
+     {
+      "index": 3,
+      "name": "WorldView",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 3; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 7,
+      "name": "TreeParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 7; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 9,
+      "name": "DismemberHitLoc",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 9; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 10,
+      "name": "DismemberHitDir",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 10; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 15,
+      "name": "ScaleMask",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 15; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 16,
+      "name": "WindVector",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 16; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 17,
+      "name": "WindVectorEx",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 17; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 18,
+      "name": "AlphaParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 18; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 20,
+      "name": "LandLODParamsVS",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 20; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 21,
+      "rows": 4,
+      "name": "BoneTintIndices",
+      "type": "float4[4]",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 21; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located; four rows are read"
+     },
+     {
+      "index": 22,
+      "name": "VertexAttribOffsets1",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 22; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 23,
+      "name": "VertexAttribOffsets2",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 23; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 24,
+      "rows": "auto",
+      "dynamic": true,
+      "name": "ActorCollision",
+      "type": "float4[]",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 24; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located; read with a computed row up to the end of the buffer"
+     }
+    ]
+   }
+  },
+  "hs": {
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "inferred",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located",
+    "members": [
+     {
+      "index": 9,
+      "name": "DismemberHitLoc",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 9; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 14,
+      "name": "DismemberAdjustedHitLoc",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 14; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     }
+    ]
+   }
+  },
+  "ds": {
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "inferred",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located",
+    "members": [
+     {
+      "index": 1,
+      "name": "World",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 1; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 2,
+      "name": "PreviousWorld",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 2; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 9,
+      "name": "DismemberHitLoc",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 9; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 11,
+      "name": "DismemberNormal",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 11; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 12,
+      "name": "DismemberBinormal",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 12; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 13,
+      "name": "DismemberTangent",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 13; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 14,
+      "name": "DismemberAdjustedHitLoc",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x1428ddb10 index 14; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     }
+    ]
+   }
+  },
+  "ps": {
+   "b0": {
+    "name": "PerTechnique",
+    "group": 0,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSDFPrePassShader::SetupTechnique 0x142862000 (f4blk_142860000_2_o2_mnipoint3copy-nipoint3.cpp:197-305)",
+    "members": [
+     {
+      "index": 16,
+      "name": "PipboyParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 16; BSDFPrePassShader::SetupTechnique 0x142862000 (f4blk_142860000_2_o2_mnipoint3copy-nipoint3.cpp:197-305)"
+     },
+     {
+      "index": 18,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "LandLODSettings",
+        "source": "engine",
+        "evidence": "two settings floats"
+       },
+       {
+        "comps": "zw",
+        "name": "LandLODPosAdjustXY",
+        "source": "engine",
+        "evidence": "PosAdjust.xy"
+       }
+      ],
+      "name": "LandLODParamsPS",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 18; BSDFPrePassShader::SetupTechnique 0x142862000 (f4blk_142860000_2_o2_mnipoint3copy-nipoint3.cpp:197-305)"
+     }
+    ]
+   },
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "inferred",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located",
+    "members": [
+     {
+      "index": 1,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "Smoothness",
+        "source": "ggx",
+        "evidence": "ggx lighting_ggx.md: material smoothness scale"
+       },
+       {
+        "comps": "y",
+        "name": "SpecularScale",
+        "source": "ggx",
+        "evidence": "ggx lighting_ggx.md: specular scale"
+       }
+      ],
+      "name": "SpecularParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 1; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 2,
+      "name": "EmissiveColor",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 2; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 3,
+      "name": "AlphaScale",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 3; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 4,
+      "name": "TintColor",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 4; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 7,
+      "name": "SpecularParam2",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 7; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 8,
+      "rows": "auto",
+      "maxRows": 4,
+      "name": "WetnessControl_Spec",
+      "type": "float4[4]",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 indices 8 and 10-12 (WetnessControl_Spec1..3 at +1, +2, +3 rows); group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located. Only the rows before the next parameter exist in a given shader"
+     },
+     {
+      "index": 10,
+      "aliasOf": 8,
+      "name": "WetnessControl_Spec1",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 10"
+     },
+     {
+      "index": 11,
+      "aliasOf": 8,
+      "name": "WetnessControl_Spec2",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 11"
+     },
+     {
+      "index": 12,
+      "aliasOf": 8,
+      "name": "WetnessControl_Spec3",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 12"
+     },
+     {
+      "index": 9,
+      "name": "WetnessControl_Reflect",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 9; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 13,
+      "name": "DismemberTransform",
+      "type": "float3x4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 13; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located; three rows read"
+     },
+     {
+      "index": 14,
+      "name": "MeatcuffBinormal",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 14; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 15,
+      "name": "MeatcuffTangent",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 15; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 17,
+      "name": "AdditionalAlphaMaskRef",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 17; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     },
+     {
+      "index": 19,
+      "rows": "auto",
+      "maxRows": 2,
+      "name": "BoneTintingTiming",
+      "type": "float4[2]",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 19; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located; two rows read"
+     },
+     {
+      "index": 20,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "CubeMapIdx",
+        "source": "engine",
+        "evidence": "name: R = cube map index"
+       },
+       {
+        "comps": "y",
+        "name": "EnvmapScale",
+        "source": "engine",
+        "evidence": "name: G = envmap scale"
+       }
+      ],
+      "name": "CubeMapIdxR_EnvmapScaleG",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x1428ddd40 index 20; group 2 by read analysis (the shaders read b2 at the table offset); SetupGeometry of this class was not located"
+     }
+    ]
+   }
+  }
+ },
+ "textures": {
+  "vs": {
+   "t4": [
+    {
+     "when": {
+      "idAll": "0x18000000"
+     },
+     "name": "MergeVertexData",
+     "source": "inferred",
+     "evidence": "raw buffer in the MERGE_INSTANCED vertex shaders (0x18000000); named after the Utility shader, whose SetupGeometry binds the same set one slot higher"
+    },
+    {
+     "when": {
+      "idAll": "0x8000020"
+     },
+     "name": "LandInstanceData",
+     "source": "inferred",
+     "evidence": "structured buffer of 76-byte records, only id 0x0a00003b; binding not traced"
+    }
+   ],
+   "t5": {
+    "name": "LandInstanceData2",
+    "source": "inferred",
+    "evidence": "structured buffer of 68-byte records, only id 0x0a00003b; binding not traced"
+   },
+   "t6": [
+    {
+     "when": {
+      "idAll": "0x18000000"
+     },
+     "name": "MergeIndexData",
+     "source": "inferred",
+     "evidence": "raw buffer, MERGE_INSTANCED; by analogy with Utility"
+    },
+    {
+     "when": {
+      "idAll": "0x10000000",
+      "idNone": "0x8000000"
+     },
+     "name": "CombinedInstanceData",
+     "source": "inferred",
+     "evidence": "structured buffer of 100-byte records, COMBINED ids (0x10000000 without 0x8000000)"
+    },
+    {
+     "when": {
+      "idAny": "0x800",
+      "idNone": "0x10000000"
+     },
+     "name": "LODInstanceData",
+     "source": "inferred",
+     "evidence": "structured buffer of 32-byte records, exactly the ids with 0x800 (LOD_OBJECT_INSTANCED)"
+    }
+   ],
+   "t7": [
+    {
+     "when": {
+      "idAll": "0x18000000"
+     },
+     "name": "MergeLookupTable",
+     "source": "inferred",
+     "evidence": "raw buffer, MERGE_INSTANCED; by analogy with Utility"
+    },
+    {
+     "when": {
+      "idAny": "0x800",
+      "idNone": "0x10000000"
+     },
+     "name": "LODInstanceIndices",
+     "source": "inferred",
+     "evidence": "structured buffer of 4-byte records, exactly the ids with 0x800"
+    }
+   ],
+   "t8": {
+    "name": "MergeShapeData",
+    "source": "inferred",
+    "evidence": "structured buffer of 80-byte records, MERGE_INSTANCED; by analogy with Utility"
+   }
+  },
+  "ds": {
+   "t7": {
+    "name": "tDisplacement",
+    "source": "engine",
+    "evidence": "engine DisplacementSampler (sampler name table 0x1428ddf00 index 7); BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) binds the height texture to domain slot 7"
+   }
+  },
+  "ps": {
+   "t0": {
+    "name": "tBase",
+    "source": "engine",
+    "evidence": "engine BaseSampler (sampler name table 0x1428ddf00 index 0); BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 0: diffuse (landscape: first layer). A 2D array in the COMBINED and instanced-landscape ids"
+   },
+   "t1": [
+    {
+     "name": "tLandDiffuse1",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape: slots 1-3 = layer diffuse",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandNormalArray",
+     "source": "inferred",
+     "evidence": "2D array in id 0x0a000023; content inferred from the slot order",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tNormal",
+     "source": "engine",
+     "evidence": "engine NormalSampler; BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 1: normal map",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t2": [
+    {
+     "name": "tLandDiffuse2",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer diffuse",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandSmoothSpecArray",
+     "source": "inferred",
+     "evidence": "2D array in id 0x0a000023; content inferred",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tSmoothnessSpecMask",
+     "source": "engine",
+     "evidence": "engine SmoothnessSpecMaskSampler; BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 2",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t3": [
+    {
+     "name": "tLandDiffuse3",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer diffuse",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandArray3",
+     "source": "inferred",
+     "evidence": "2D array in id 0x0a000023; content not known",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tEmissive",
+     "source": "engine",
+     "evidence": "engine EmissiveSampler (sampler name table 0x1428ddf00 index 3)",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t4": [
+    {
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     },
+     "name": "tLandNormal0",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape: slot 4 = normal, 5-7 = layer normals"
+    },
+    {
+     "when": {
+      "idAll": "0x8000020"
+     },
+     "name": "LandInstanceData",
+     "source": "inferred",
+     "evidence": "structured buffer of 76-byte records in id 0x0a000023"
+    },
+    {
+     "when": {
+      "idNone": "0x20",
+      "idAll": "0x10000000"
+     },
+     "name": "CombinedInstanceData",
+     "source": "inferred",
+     "evidence": "structured buffer of 92-byte records in the COMBINED ids (0x10000000)"
+    },
+    {
+     "when": {
+      "idNone": "0x10000020"
+     },
+     "name": "tScreen",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupTechnique 0x142862000 (f4blk_142860000_2_o2_mnipoint3copy-nipoint3.cpp:197-305) binds render target 0x146721bd4 to slot 4 for the menu / pipboy screen ids"
+    }
+   ],
+   "t5": [
+    {
+     "name": "tLandNormal1",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer normal",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandNormal1",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer normal",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tLookup",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 5: lookup texture (GRADIENT_REMAP 0x4000000)",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t6": [
+    {
+     "when": {
+      "idAll": "0x20"
+     },
+     "name": "tLandNormal2",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer normal"
+    },
+    {
+     "when": {
+      "idNone": "0x20"
+     },
+     "name": "CombinedInstanceData2",
+     "source": "inferred",
+     "evidence": "structured buffer of 100-byte records in the COMBINED ids"
+    }
+   ],
+   "t7": {
+    "name": "tLandNormal3",
+    "source": "engine",
+    "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer normal; engine sampler name of the slot is Displacement (domain stage)"
+   },
+   "t8": [
+    {
+     "name": "tLandSmoothSpec0",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape: slot 8 = smoothness / specular, 9-11 = layers",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandSmoothSpec0",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape: slot 8 = smoothness / specular, 9-11 = layers",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tWrinkle",
+     "source": "engine",
+     "evidence": "engine WrinkleSampler; BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 8 for FACE (0x80000000)",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t9": [
+    {
+     "name": "tLandSmoothSpec1",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandSmoothSpec1",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tDismemberDiffuse",
+     "source": "engine",
+     "evidence": "engine DismemberDiffuseSampler; ids with 0x200000 / 0x400000",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t10": [
+    {
+     "name": "tLandSmoothSpec2",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandSmoothSpec2",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tDismemberNormal",
+     "source": "engine",
+     "evidence": "engine DismemberNormalSampler",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t11": [
+    {
+     "name": "tLandSmoothSpec3",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandSmoothSpec3",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) landscape layer",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tDismemberSpecular",
+     "source": "engine",
+     "evidence": "engine DismemberSpecularSampler",
+     "when": {
+      "idNone": "0x20"
+     }
+    }
+   ],
+   "t12": {
+    "name": "tAdditionalAlphaMask",
+    "source": "engine",
+    "evidence": "engine AdditionalAlphaMaskSampler; exactly the ids with 0x1000000"
+   },
+   "t13": [
+    {
+     "when": {
+      "idAny": "0x220"
+     },
+     "name": "tLandscapeNoise",
+     "source": "engine",
+     "evidence": "engine LandscapeNoiseSampler; BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 13: LOD blend / noise (landscape and LOD landscape)"
+    },
+    {
+     "when": {
+      "idNone": "0x220"
+     },
+     "name": "tBoneTint13",
+     "source": "inferred",
+     "evidence": "declared by the BONE_TINTING ids (0x40000000); content not traced"
+    }
+   ],
+   "t14": {
+    "name": "tBoneTint14",
+    "source": "inferred",
+    "evidence": "no engine name; declared by the BONE_TINTING ids and two landscape ids; content not traced"
+   },
+   "t15": [
+    {
+     "name": "tLandDetailNormal",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 15: detail normal (landscape, LOD landscape)",
+     "when": {
+      "idAll": "0x20",
+      "idNone": "0x8000000"
+     }
+    },
+    {
+     "name": "tLandDetailNormal",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 15: detail normal (landscape, LOD landscape)",
+     "when": {
+      "idAll": "0x8000020"
+     }
+    },
+    {
+     "name": "tLandDetailNormal",
+     "source": "engine",
+     "evidence": "BSDFPrePassShader::SetupMaterial 0x142862870 (f4blk_142860000_2_f2.cpp:527) slot 15: detail normal (LOD landscape)",
+     "when": {
+      "idAny": "0x200",
+      "idNone": "0x20"
+     }
+    },
+    {
+     "name": "tDissolve",
+     "source": "engine",
+     "evidence": "engine DissolveSampler (sampler name table 0x1428ddf00 index 15)",
+     "when": {
+      "idNone": "0x220"
+     }
+    }
+   ]
+  }
+ },
+ "samplers": {
+  "ds": {
+   "s7": {
+    "name": "DisplacementSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 7"
+   }
+  },
+  "ps": {
+   "s0": {
+    "name": "BaseSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 0"
+   },
+   "s1": {
+    "name": "NormalSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 1"
+   },
+   "s2": {
+    "name": "SmoothnessSpecMaskSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 2"
+   },
+   "s3": {
+    "name": "EmissiveSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 3"
+   },
+   "s4": {
+    "name": "Sampler4",
+    "source": "inferred",
+    "evidence": "no engine name for slot 4"
+   },
+   "s5": {
+    "name": "Sampler5",
+    "source": "inferred",
+    "evidence": "no engine name for slot 5"
+   },
+   "s6": {
+    "name": "Sampler6",
+    "source": "inferred",
+    "evidence": "no engine name for slot 6"
+   },
+   "s7": {
+    "name": "DisplacementSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 7"
+   },
+   "s8": {
+    "name": "WrinkleSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 8"
+   },
+   "s9": {
+    "name": "DismemberDiffuseSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 9"
+   },
+   "s10": {
+    "name": "DismemberNormalSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 10"
+   },
+   "s11": {
+    "name": "DismemberSpecularSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 11"
+   },
+   "s12": {
+    "name": "AdditionalAlphaMaskSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 12"
+   },
+   "s13": {
+    "name": "LandscapeNoiseSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 13"
+   },
+   "s14": {
+    "name": "Sampler14",
+    "source": "inferred",
+    "evidence": "no engine name for slot 14"
+   },
+   "s15": {
+    "name": "DissolveSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x1428ddf00 index 15"
+   }
+  }
+ }
+}

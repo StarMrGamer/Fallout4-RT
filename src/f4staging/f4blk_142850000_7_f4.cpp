@@ -1,6 +1,7 @@
 // src/f4staging/f4blk_142850000_7_f4.cpp: Fallout 4 staging unit (functions of one address window and flag set, until the unit map moves them
 // into their original files: standards Q8).
 #include "f4_common.h"
+#include "f4rhi_dlss_hdr.h"   // F4RHI: F4RHI_DlssHdrStage() (f4rhi.dll, switch F4RHI_DLSS_HDR); answers 0 without the DLL
 
 
 // @f4 0x142857110
@@ -117,17 +118,22 @@ void Imagespace()
     DAT_14384fd30.SetCurrentDepthStencilTarget(0, BSGraphics::kRestoreTarget, 0, false);
     DAT_146721ae0 = DAT_146723238;
     const NiRect<float> viewport = DAT_146723238->GetViewPort();
+    // F4RHI: when the scene colour was upscaled before this function (F4RHI_DLSS_HDR), the effects below work on the whole
+    // target: the dynamic-resolution ratios are 1 from here to the matching stage 2
+    F4RHI_DlssHdrStage(1);
 
     if (DAT_1438c5200) {
         DAT_1467220e8->RenderEffectRange(0, 13, 1, 1);
         DAT_1467232a8();
         DAT_146723298(1);
         DAT_1467220e8->RenderEffectRange(15, 21, 1, DAT_146723268);
+        F4RHI_DlssHdrStage(2);   // F4RHI: the ratios of stage 1 put back
         DAT_14384fd30.SetUseDynamicResolutionViewportAsDefaultViewport(false);
         DAT_1467232a0(DAT_146723268);
     } else {
         DAT_146723298(1);
         ImageSpaceManager::Gamma(1, DAT_146723268, false);
+        F4RHI_DlssHdrStage(2);   // F4RHI: as above
     }
     DAT_146723238->SetViewPort(viewport);
 

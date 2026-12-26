@@ -1,0 +1,306 @@
+{
+ "family": "common",
+ "notes": "Registers the renderer binds for every shader family. b12 is bound to the vertex, pixel, domain and compute stages by the context reset at 0x141d11da0; its content is written once per camera set-up by SetPerFrameConstants. Matrices are stored transposed (XMMatrixTranspose before the copy), so row r of the buffer dotted with a column vector gives component r of the product: declare them row_major and use mul(M, v).",
+ "cbuffers": {
+  "all": {
+   "b12": {
+    "name": "PerFrame",
+    "source": "ggx",
+    "evidence": "name PerFrame as in ggx rhi/lighting/df_light.hlsl; engine field BSGraphics::Context::PerFrameConstantBuffer, bound at slot 12 by 0x141d11da0",
+    "members": [
+     {
+      "row": 0,
+      "name": "ViewMat",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): first block, transpose of CameraData.kViewMat"
+     },
+     {
+      "row": 4,
+      "name": "ProjMat",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): transpose of CameraData.kProjMat"
+     },
+     {
+      "row": 8,
+      "name": "ViewProjMat",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): transpose of CameraData.kViewProjMat"
+     },
+     {
+      "row": 12,
+      "name": "InvViewMat",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): transpose of the inverse of kViewMat"
+     },
+     {
+      "row": 16,
+      "name": "InvViewProjMat",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): transpose of the inverse of kViewProjMat"
+     },
+     {
+      "row": 20,
+      "name": "InvProjMat",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): transpose of the inverse of kProjMat; ggx lighting_ggx.md 2.5 uses rows 20-23 as the inverse projection (verified by parity)"
+     },
+     {
+      "row": 24,
+      "name": "Inv1stPersonProjMat",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): CameraData.kInv1stPersonProjMat copied as stored; ggx 2.2 uses rows 24-27 for depth <= 0.01"
+     },
+     {
+      "row": 28,
+      "name": "HairLightingShift",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): local HairLightingShift = four hair settings (0x1438c4d60, 4d78, 4da8, 4dc0)"
+     },
+     {
+      "row": 29,
+      "fields": [
+       {
+        "comps": "zw",
+        "name": "HairLightingParamsUnused",
+        "source": "engine",
+        "evidence": "written as 0, 0"
+       }
+      ],
+      "name": "HairLightingParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): local HairLightingParams = (0x1438c4d90, 0x1438c4dd8, 0, 0)"
+     },
+     {
+      "row": 30,
+      "comps": "x",
+      "name": "WorldWetnessLevel",
+      "type": "float",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): weather[0] = ShadowSceneNode::fWorldWetnessLevel"
+     },
+     {
+      "row": 30,
+      "comps": "y",
+      "name": "WorldRainLevel",
+      "type": "float",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): weather[1] = ShadowSceneNode::fWorldRainLevel; ggx 2.4 reads cb12[30].y as rain"
+     },
+     {
+      "row": 31,
+      "name": "PreviousViewProjUnjittered",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): transpose of CameraData.kPreviousViewProjUnjittered"
+     },
+     {
+      "row": 35,
+      "comps": "xyz",
+      "name": "PosAdjust",
+      "type": "float3",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): RendererShadowState::PosAdjust (three floats, fourth not written)"
+     },
+     {
+      "row": 36,
+      "comps": "xyz",
+      "name": "PreviousPosAdjust",
+      "type": "float3",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): RendererShadowState::PreviousPosAdjust"
+     },
+     {
+      "row": 37,
+      "name": "ViewProjUnjittered",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): transpose of CameraData.kViewProjUnjittered"
+     },
+     {
+      "row": 41,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "FogInvRange",
+        "source": "engine",
+        "evidence": "1 / (far - near)"
+       },
+       {
+        "comps": "y",
+        "name": "FogInvHighRange",
+        "source": "engine",
+        "evidence": "1 / (highFar - highNear)"
+       },
+       {
+        "comps": "z",
+        "name": "FogNearOverRange",
+        "source": "engine",
+        "evidence": "near / (far - near)"
+       },
+       {
+        "comps": "w",
+        "name": "FogHighNearOverRange",
+        "source": "engine",
+        "evidence": "highNear / (highFar - highNear)"
+       }
+      ],
+      "name": "FogRangeData",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::RangeData after the rewrite at :253-256"
+     },
+     {
+      "row": 42,
+      "comps": "xyz",
+      "name": "FogNearLowColor",
+      "type": "float3",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::NearLowColor, raised to 2.2"
+     },
+     {
+      "row": 42,
+      "comps": "w",
+      "name": "FogPower",
+      "type": "float",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::Power"
+     },
+     {
+      "row": 43,
+      "comps": "xyz",
+      "name": "FogNearHighColor",
+      "type": "float3",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::NearHighColor, raised to 2.2"
+     },
+     {
+      "row": 43,
+      "comps": "w",
+      "name": "FogClamp",
+      "type": "float",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::Clamp"
+     },
+     {
+      "row": 44,
+      "comps": "xyz",
+      "name": "FogFarLowColor",
+      "type": "float3",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::FarLowColor, raised to 2.2"
+     },
+     {
+      "row": 44,
+      "comps": "w",
+      "name": "FogHighDensityScale",
+      "type": "float",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::HighDensityScale"
+     },
+     {
+      "row": 45,
+      "comps": "xyz",
+      "name": "FogFarHighColor",
+      "type": "float3",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::FarHighColor, raised to 2.2"
+     },
+     {
+      "row": 46,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "FogInvHighRange2",
+        "source": "engine",
+        "evidence": "1 / (highFar - highNear)"
+       },
+       {
+        "comps": "y",
+        "name": "FogInvHeightRange",
+        "source": "engine",
+        "evidence": "1 / (heightFar - heightNear)"
+       },
+       {
+        "comps": "z",
+        "name": "FogHighNearOverRange2",
+        "source": "engine",
+        "evidence": "highNear / (highFar - highNear)"
+       },
+       {
+        "comps": "w",
+        "name": "FogHeightNearOverRange",
+        "source": "engine",
+        "evidence": "heightNear / (heightFar - heightNear)"
+       }
+      ],
+      "name": "FogHighLowRangeData",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "BSGraphics::Renderer::SetPerFrameConstants 0x141d11160 (src/f4staging/f4blk_141d10000_1_f2.cpp:175-268): FogStateType::HighLowRangeData after the rewrite at :261-264"
+     }
+    ]
+   }
+  },
+  "vs": {
+   "b10": {
+    "name": "BonesBuffer",
+    "source": "engine",
+    "evidence": "BSShader::FlushBoneMatrices 0x142890fe0 (f4blk_142890000_0_f4.cpp:136-150): bone count * 3 rows copied from the skin instance and applied to vertex slot 10",
+    "members": [
+     {
+      "row": 0,
+      "rows": 180,
+      "dynamic": true,
+      "name": "Bones",
+      "type": "float4[180]",
+      "source": "engine",
+      "evidence": "FlushBoneMatrices 0x142890fe0: pSkin->pBoneMatrices, three rows a bone; constant name \"Bones\" in the vertex GetString tables"
+     }
+    ]
+   },
+   "b9": {
+    "name": "PreviousBonesBuffer",
+    "source": "engine",
+    "evidence": "BSShader::FlushBoneMatrices 0x142890fe0: pSkin->pPrevBoneMatrices applied to vertex slot 9",
+    "members": [
+     {
+      "row": 0,
+      "rows": 180,
+      "dynamic": true,
+      "name": "PreviousBones",
+      "type": "float4[180]",
+      "source": "engine",
+      "evidence": "FlushBoneMatrices 0x142890fe0; constant name \"PreviousBones\""
+     }
+    ]
+   }
+  },
+  "vs,ps": {
+   "b13": {
+    "name": "InstanceTransforms",
+    "source": "engine",
+    "evidence": "context field InstanceTransformConstantBuffer, bound to vertex and pixel slot 13 by the context reset 0x141d11da0; who fills it was not traced",
+    "members": [
+     {
+      "row": 0,
+      "rows": 4095,
+      "dynamic": true,
+      "name": "InstanceData",
+      "type": "float4[4095]",
+      "source": "inferred",
+      "evidence": "indexed with a computed row in every shader that declares b13; record layout not traced"
+     }
+    ]
+   }
+  }
+ }
+}

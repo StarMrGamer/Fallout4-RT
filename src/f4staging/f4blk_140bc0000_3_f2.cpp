@@ -107,8 +107,33 @@ protected:
     void OnSettingsValueChange(unsigned int auiSettingID, double adNewValue);
 };
 
+// F4RHI: the rows f4rhi.dll appended to the Display list (f4blk_140bc0000_2_f2.cpp, F4RHI_OPTIONS_INGAME=1) carry IDs
+// from 0xFF400000; their changes go to the DLL (F4RHI_OptionsMenuChange) and never reach the switch below, whose
+// default branch would look the ID up as a form. No DLL or no such export: ignored (and no such
+// ID is ever sent, because no row was appended). No automated test covers this (none sends input).
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef int __cdecl F4RHI_OptionsMenuChange_t(unsigned int id, double value);
+static void F4RHI_OptionChanged(unsigned int auiSettingID, double adNewValue)
+{
+    static F4RHI_OptionsMenuChange_t* s_pChange = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pChange = reinterpret_cast<F4RHI_OptionsMenuChange_t*>(GetProcAddress(hrhi, "F4RHI_OptionsMenuChange"));
+        s_bLooked = true;
+    }
+    if (s_pChange)
+        s_pChange(auiSettingID, adNewValue);
+}
+
 // src: PC_PDB_2019 0x140bc3910
 void StartMenuBase::OnSettingsValueChange(unsigned int auiSettingID, double adNewValue) {
+    if (auiSettingID >= 0xFF400000u && auiSettingID < 0xFF400100u) {   // F4RHI: a row of ours (see above)
+        F4RHI_OptionChanged(auiSettingID, adNewValue);
+        return;
+    }
     switch (auiSettingID) {
     case 1:
         { bool b = adNewValue == 1.0; DAT_14379a678 = b; }

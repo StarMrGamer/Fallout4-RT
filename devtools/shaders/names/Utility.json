@@ -1,0 +1,411 @@
+{
+ "family": "Utility",
+ "notes": "Vertex parameters 4 and 13 are in group 0, 1 in group 1, the rest in group 2. Pixel: 8 in group 0, 1 in group 1, 0 / 2 / 3 in group 2. The group of an index is not in the package; it was taken from the engine setup functions and checked against which register each shader reads at the table offset. Vertex id = technique & 0xf7a5ffdf (0x14291b990; taken as the vertex reducer by function order), pixel reducer 0x14291b9a0 (by order, not confirmed at a call site). Named by the engine but in no shipped constant table: vertex 3 HighDetailRange, 5 ShadowFadeParam, 10 Bones (b10 is used instead); pixel 3 ShadowMapProj, 4 ShadowSampleParam, 5 ShadowLightParam, 6 ShadowFadeParam, 7 VPOSOffset.",
+ "idBits": {
+  "0x1": "VC",
+  "0x2": "TEXTURE",
+  "0x4": "SKINNED",
+  "0x8": "NORMALS",
+  "0x10": "BINORMAL_TANGENT",
+  "0x40": "EYE",
+  "0x80": "ALPHA_TEST",
+  "0x100": "CLIP_VOLUME",
+  "0x200": "RENDER_NORMAL (without 0x1000)",
+  "0x400": "RENDER_NORMAL_FALLOFF",
+  "0x800": "RENDER_NORMAL_CLAMP",
+  "0x1000": "RENDER_NORMAL_CLEAR (without 0x200)",
+  "0x1200": "STENCIL_ABOVE_WATER (both)",
+  "0x2000": "RENDER_DEPTH",
+  "0x1c000": "RENDER_SHADOWMAP (any)",
+  "0x8000": "RENDER_SHADOWMAP_CLAMPED",
+  "0x10000": "RENDER_SHADOWMAP_PB",
+  "0x20000": "DEBUG_COLOR (also 0x80000, 0x400000)",
+  "0x40000": "DEBUG_SHADOWSPLIT",
+  "0x100000": "GRAYSCALE_MASK",
+  "0x200000": "COMBINED (MERGE_INSTANCED with 0x800000)",
+  "0x800000": "INSTANCED",
+  "0x1000000": "VATS_MASK",
+  "0x2000000": "RENDER_BASE_TEXTURE",
+  "0x4000000": "TREE_ANIM",
+  "0x8000000": "LOD_OBJECT",
+  "0x10000000": "ADDITIONAL_ALPHA_MASK",
+  "0x20000000": "VATS_DEBUG_COLOR",
+  "0x40000000": "SPLINE"
+ },
+ "idBitsEvidence": "define list builder 0x14291b550",
+ "cbuffers": {
+  "vs": {
+   "b0": {
+    "name": "PerTechnique",
+    "group": 0,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSUtilityShader::SetupTechnique 0x1428ba230",
+    "members": [
+     {
+      "index": 4,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "ParabolaInvRange",
+        "source": "engine",
+        "evidence": "1 / range of the parabolic shadow map"
+       },
+       {
+        "comps": "y",
+        "name": "ParabolaFacing",
+        "source": "engine",
+        "evidence": "+1 / -1 hemisphere"
+       }
+      ],
+      "name": "ParabolaParam",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 4; BSUtilityShader::SetupTechnique 0x1428ba230"
+     },
+     {
+      "index": 13,
+      "rows": 2,
+      "fields": [
+       {
+        "comps": "xyz",
+        "name": "ClipVolumeCentre",
+        "source": "engine",
+        "evidence": "centre minus PosAdjust"
+       },
+       {
+        "row": 1,
+        "comps": "xyz",
+        "name": "ClipVolumeExtents",
+        "source": "engine",
+        "evidence": "half extents"
+       }
+      ],
+      "name": "ClipVolume",
+      "type": "float4[2]",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 13; BSUtilityShader::SetupTechnique 0x1428ba230: row 0 = centre minus PosAdjust, row 1 = extents"
+     }
+    ]
+   },
+   "b1": {
+    "name": "PerMaterial",
+    "group": 1,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSUtilityShader::SetupMaterial 0x1428ba800",
+    "members": [
+     {
+      "index": 1,
+      "fields": [
+       {
+        "comps": "xy",
+        "name": "TexcoordOffsetUV",
+        "source": "engine",
+        "evidence": "uv offset"
+       },
+       {
+        "comps": "zw",
+        "name": "TexcoordScaleUV",
+        "source": "engine",
+        "evidence": "uv scale"
+       }
+      ],
+      "name": "TexcoordOffset",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 1; BSUtilityShader::SetupMaterial 0x1428ba800 and BSUtilityShader::SetupTechnique 0x1428ba230"
+     }
+    ]
+   },
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)",
+    "members": [
+     {
+      "index": 0,
+      "name": "World",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 0; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626): geometry world matrix (minus PosAdjust), transposed"
+     },
+     {
+      "index": 2,
+      "fields": [
+       {
+        "comps": "xyz",
+        "name": "EyePosObject",
+        "source": "engine",
+        "evidence": "eye position in object space"
+       },
+       {
+        "comps": "w",
+        "name": "EyeFade",
+        "source": "engine",
+        "evidence": "envmap LOD fade, or 1"
+       }
+      ],
+      "name": "EyePos",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 2; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)"
+     },
+     {
+      "index": 6,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "TreeBoundDiameter",
+        "source": "engine",
+        "evidence": "2 * bound radius"
+       },
+       {
+        "comps": "z",
+        "name": "TreeAmplitude",
+        "source": "engine",
+        "evidence": "wind amplitude"
+       },
+       {
+        "comps": "w",
+        "name": "TreeLeafFrequency",
+        "source": "engine",
+        "evidence": "leaf frequency"
+       }
+      ],
+      "name": "TreeParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 6; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)"
+     },
+     {
+      "index": 7,
+      "name": "WaterParams",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 7; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)"
+     },
+     {
+      "index": 8,
+      "name": "VertexAttribOffsets1",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 8; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626): first four of eight floats for merged instances"
+     },
+     {
+      "index": 9,
+      "name": "VertexAttribOffsets2",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 9; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626): last four"
+     },
+     {
+      "index": 11,
+      "name": "WindVector",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 11; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)"
+     },
+     {
+      "index": 12,
+      "name": "WindVectorEx",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "vertex name table 0x14291b2b0 index 12; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)"
+     }
+    ]
+   }
+  },
+  "ps": {
+   "b0": {
+    "name": "PerTechnique",
+    "group": 0,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSUtilityShader::SetupTechnique 0x1428ba230",
+    "members": [
+     {
+      "index": 8,
+      "name": "SplitDistances",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x14291b400 index 8; BSUtilityShader::SetupTechnique 0x1428ba230"
+     }
+    ]
+   },
+   "b1": {
+    "name": "PerMaterial",
+    "group": 1,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSUtilityShader::SetupMaterial 0x1428ba800",
+    "members": [
+     {
+      "index": 1,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "MaterialAlpha",
+        "source": "engine",
+        "evidence": "material alpha"
+       }
+      ],
+      "name": "RefractionPower",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x14291b400 index 1; BSUtilityShader::SetupMaterial 0x1428ba800"
+     }
+    ]
+   },
+   "b2": {
+    "name": "PerGeometry",
+    "group": 2,
+    "source": "engine",
+    "evidence": "reflection binder 0x141d196d0: cbuffer PerTechnique / PerMaterial / PerGeometry = group 0 / 1 / 2 = b0 / b1 / b2; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)",
+    "members": [
+     {
+      "index": 0,
+      "fields": [
+       {
+        "comps": "x",
+        "name": "AlphaRef",
+        "source": "engine",
+        "evidence": "alpha test threshold"
+       },
+       {
+        "comps": "yz",
+        "name": "ShadowDepthBias",
+        "source": "engine",
+        "evidence": "two shadow depth biases (0x1428bc2f0)"
+       },
+       {
+        "comps": "w",
+        "name": "AdditionalAlphaMaskRef",
+        "source": "engine",
+        "evidence": "additional alpha mask threshold"
+       }
+      ],
+      "name": "AlphaTestRef",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x14291b400 index 0; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626) and GeometrySetupConstantShadowMap 0x1428bc2f0"
+     },
+     {
+      "index": 2,
+      "name": "DebugColor",
+      "type": "float4",
+      "source": "engine",
+      "evidence": "pixel name table 0x14291b400 index 2; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626)"
+     },
+     {
+      "index": 3,
+      "name": "ShadowMapProj",
+      "type": "float4x4",
+      "source": "engine",
+      "evidence": "pixel name table 0x14291b400 index 3; BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626). No shipped record has it"
+     }
+    ]
+   }
+  }
+ },
+ "textures": {
+  "vs": {
+   "t5": {
+    "name": "MergeVertexData",
+    "source": "engine",
+    "evidence": "BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626): raw buffer with the merged vertex data, ids with 0x800000"
+   },
+   "t6": [
+    {
+     "when": {
+      "idAll": "0x800000"
+     },
+     "name": "MergeIndexData",
+     "source": "engine",
+     "evidence": "BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626): raw buffer with the merged index data"
+    },
+    {
+     "when": {
+      "idAll": "0x200000",
+      "idNone": "0x800000"
+     },
+     "name": "CombinedInstanceData",
+     "source": "inferred",
+     "evidence": "structured buffer of 100-byte records in the COMBINED (0x200000 without 0x800000) vertex shaders; binding not traced"
+    }
+   ],
+   "t7": {
+    "name": "MergeLookupTable",
+    "source": "engine",
+    "evidence": "BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626): raw lookup table (vertex -> shape)"
+   },
+   "t8": {
+    "name": "MergeShapeData",
+    "source": "engine",
+    "evidence": "BSUtilityShader::SetupGeometry 0x1428bab50 (f4blk_1428b0000_a_f2.cpp:626): structured buffer of 80-byte per-shape records"
+   }
+  },
+  "ps": {
+   "t0": {
+    "name": "tBase",
+    "source": "engine",
+    "evidence": "engine BaseSampler (sampler name table 0x14291b500 index 0); BSUtilityShader::SetupMaterial 0x1428ba800 binds the material base texture. A 2D array in the COMBINED ids"
+   },
+   "t1": {
+    "name": "tNormal",
+    "source": "engine",
+    "evidence": "engine NormalSampler (index 1); BSUtilityShader::SetupMaterial 0x1428ba800"
+   },
+   "t2": {
+    "name": "tDepth",
+    "source": "engine",
+    "evidence": "engine DepthSampler (index 2)",
+    "unused": true
+   },
+   "t3": {
+    "name": "tShadowMap",
+    "source": "engine",
+    "evidence": "engine ShadowMapSampler (index 3)",
+    "unused": true
+   },
+   "t4": {
+    "name": "tAdditionalAlphaMask",
+    "source": "engine",
+    "evidence": "engine AdditionalAlphaMaskSampler (index 4); exactly the ids with 0x10000000 declare it"
+   },
+   "t5": {
+    "name": "CombinedInstanceData",
+    "source": "inferred",
+    "evidence": "structured buffer of 92-byte records in the COMBINED pixel shaders; binding not traced"
+   }
+  }
+ },
+ "samplers": {
+  "ps": {
+   "s0": {
+    "name": "BaseSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x14291b500 index 0"
+   },
+   "s1": {
+    "name": "NormalSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x14291b500 index 1"
+   },
+   "s2": {
+    "name": "DepthSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x14291b500 index 2",
+    "unused": true
+   },
+   "s3": {
+    "name": "ShadowMapSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x14291b500 index 3",
+    "unused": true
+   },
+   "s4": {
+    "name": "AdditionalAlphaMaskSampler",
+    "source": "engine",
+    "evidence": "sampler name table 0x14291b500 index 4"
+   }
+  }
+ }
+}

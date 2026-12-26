@@ -6,6 +6,7 @@
 #include "NiRefObject.h"
 #include "BSFixedString.h"
 #include "BSTArray.h"
+#include "f4rhi_dlss_hdr.h"   // F4RHI: F4RHI_DlssHdrStage() (f4rhi.dll, switch F4RHI_DLSS_HDR); answers 0 without the DLL
 
 // @f4 0x142857480
 #pragma push_macro("NIPOINT3_SPECIAL_MEMBERS")
@@ -234,6 +235,29 @@ extern BSGraphics::RenderTargetManager DAT_14384fd30;
 extern ImageSpaceManager* DAT_1467220e8;
 extern NVGodrays::PostprocessSettings DAT_1467232c8;
 
+// F4RHI: the sun's god rays on a frame whose cascades were left out (DrawWorld::DeferredLightsImpl told the bridge DLL at
+// stage 0 what the volume would have been; docs/port/CHANGES.md 3.8; dev notes main_thread_cost.md section 9.9). Stage 1, here, is where the game
+// applies its own volume: a DLL that draws the shafts itself adds them to the scene target now. It does nothing on a frame
+// without a stage 0, with its switch off (F4RHI_GODRAYS), or when it has no such export.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+extern void* DAT_14609bf80;   // BSGraphics::RendererData*
+typedef int __cdecl F4RHI_SunGodrays_t(int stage, void* a, void* b);
+
+static void F4RHI_SunGodraysApply()
+{
+    static F4RHI_SunGodrays_t* s_pSunGodrays = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pSunGodrays = reinterpret_cast<F4RHI_SunGodrays_t*>(GetProcAddress(hrhi, "F4RHI_SunGodrays"));
+        s_bLooked = true;
+    }
+    if (s_pSunGodrays)
+        s_pSunGodrays(1, DAT_14609bf80, &DAT_14384fd30);
+}
+
 void DrawWorld::Render_PreUI() {
     DAT_1438c938c = DAT_146721f58 ? false : DAT_1438c938c;
     DAT_1467232cc = false;
@@ -281,7 +305,9 @@ void DrawWorld::Render_PreUI() {
         NVGodrays::ApplyLighting(DAT_146723238, &DAT_1467232c8, &fogLightColor);
         DAT_14384fd30.SetCurrentViewportDefault();
     }
+    F4RHI_SunGodraysApply();   // F4RHI: stage 1 of F4RHI_SunGodrays (see above); nothing without f4rhi.dll
     DAT_146723290(DAT_146723238);
+    F4RHI_DlssHdrStage(0);   // F4RHI: the linear scene colour is complete; with F4RHI_DLSS_HDR=1 DLSS upscales it here, before the image-space effects
     DAT_146723200->SetActiveShadowSceneNodeFlag(bFlag);
 }
 }   // namespace f4m_142857480

@@ -224,6 +224,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??_C@_02OLOABKKD@ID?$AA@":"0x142cbcaa0",
 "??_C@_05MFEJDJP@value?$AA@":"0x142d1a380",
 "??_C@_0BC@GNBJJDDN@pipboyColorUpdate?$AA@":"0x142d26478",
@@ -291,6 +293,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "?AudioSliderToVolume@BSAudioUtil@f4m_140bc3910@@YAMM@Z":"0x141aee030",
 "?ConstrainDifficultyLevel@PlayerCharacter@f4m_140bc3910@@QEBA?AW4DifficultyLevel@2@W432@@Z":"0x140eb07c0",
 "?DAT_1436d4d50@f4m_140bc3910@@3MA":"0x1436d4d50",
@@ -54136,6 +54140,9 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
+"__imp_Sleep":"0x142c175b8",
 "?DAT_142c172a0@f4m_140cbcfa0@@3PEAXEA":"0x142c172a0",
 "?DAT_142c17500@f4m_140cbcf70@@3PEAXEA":"0x142c17500",
 "?DAT_1458cd0a0@f4m_140cbc160@@3PEAEEA":"0x1458cd0a0",
@@ -80893,6 +80900,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??_C@_06KMBGOEGK@?$CFs?$CF03d?$AA@":"0x142d3d6c0",
 "??_C@_0BM@PHBPMMLG@Hitched?5from?5shader?5compile?$AA@":"0x142d3d688",
 "?DAT_142bda7b0@f4m_140d38700@@3EA":"0x142bda7b0",
@@ -81871,6 +81880,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "?Begin@DrawWorld@f4m_140d3cbe0@@YAXXZ":"0x14284d9d0",
 "?BeginRender@UI@f4m_140d3cbe0@@QEAAXXZ":"0x1420437b0",
 "?CheckState@JobListManager@f4m_140d3cbe0@@YA_NW4RUNNING_STATE@12@@Z":"0x140cbce70",
@@ -82567,6 +82578,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??_C@_03JOOLLLO@?$CFs?2?$AA@":"0x142d3d734",
 "??_C@_04BDGLLBHF@?2?$CFs?2?$AA@":"0x142d3d71c",
 "??_C@_04DFNBDBBL@DATA?$AA@":"0x142d3a080",
@@ -110550,6 +110563,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??0FindTriangleForLocationTraversableFilter@f4m_140dc85a0@@QEAA@EMM@Z":"0x14248c5c0",
 "??1BSPathingLocation@f4m_140dc85a0@@QEAA@XZ":"0x1424891c0",
 "??_7FindTriangleForLocationFilter@f4m_140dc85a0@@6B@":"0x142c49158",

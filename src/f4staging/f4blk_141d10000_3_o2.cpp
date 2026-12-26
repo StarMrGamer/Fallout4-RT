@@ -471,6 +471,269 @@ void BSGraphics::WaitStructuredBufferUntilReady(StructuredBuffer* apBuffer, bool
         WaitForSingleObjectEx(apBuffer->pRequestEventToWait->hEvent, INFINITE, FALSE);
 }
 
+// F4RHI: draw packets. In native Direct3D 12 mode f4rhi.dll takes each command of the buffer as one record
+// (F4RHI_GeoDraw) instead of the Direct3D 11 calls it stands for, and leaves the device context's state as those calls
+// would have left it. Why: a command costs nine or more Direct3D 11 calls, each of which made the native layer derive
+// its Direct3D 12 state again, and this function was on the main thread's stack in 38 % of samples. Switch F4RHI_GEO
+// (1 in native mode). No DLL, no such exports, the switch 0 or any other mode: the original loop runs.
+// The declarations repeat rhi/native/f4geo.h; docs/port/CHANGES.md 3.1 (dev notes native_geometry.md) has the design.
+struct F4GeoRun { unsigned version; unsigned indexed; void* context; const float* blendFactor; };
+struct F4GeoTex { void* srv; void* sampler; unsigned slot; unsigned reserved; };
+struct F4GeoRes { void* srv; unsigned stage; unsigned slot; };
+struct F4GeoDraw
+{
+    unsigned set;
+    unsigned stencilRef;
+    void* inputLayout; void* blend; void* raster; void* depthStencil;
+    void* ib; unsigned ibOffset; unsigned ibFormat;
+    void* vb0; unsigned vbOffset0, vbStride0;
+    void* vb1; unsigned vbOffset1, vbStride1;
+    const void* vsGeom; unsigned vsGeomBytes;
+    unsigned psGeomBytes; const void* psGeomData;
+    void* psGeom;
+    const void* bonesCur; const void* bonesPrev; void* bonesPrevBuffer; unsigned boneBytes;
+    unsigned texCount, resCount;
+    unsigned drawCount;
+    const unsigned* indexCount; const unsigned* startIndex;
+    F4GeoRes res[8];
+    F4GeoTex tex[16];
+};
+static_assert(sizeof(F4GeoDraw) == 688 && sizeof(F4GeoRun) == 24, "rhi/native/f4geo.h declares the same layout");
+enum { F4GEO_SET_LAYOUT = 1, F4GEO_SET_BLEND = 2, F4GEO_SET_RASTER = 4, F4GEO_SET_DEPTH = 8, F4GEO_SET_IB = 16, F4GEO_SET_PS_B2 = 32 };
+typedef int __cdecl F4RHI_GeoBegin_t(const F4GeoRun*);
+typedef void __cdecl F4RHI_GeoDraw_t(const F4GeoDraw*);
+typedef void __cdecl F4RHI_GeoEnd_t(void);
+
+// The loop of ProcessCommandBuffer with one packet per command. Everything the loop does that is not a binding stays
+// here in the same order: the waits for buffers still being created, the dynamic shape's upload, the choice of sampler
+// and of the rasterizer and depth-stencil objects, and the filters on blend state, layout, rasterizer and depth-stencil
+// state (so the packets name exactly the state changes the Direct3D 11 loop makes). False: no packets (not native mode,
+// or the DLL is not there); the caller then runs the Direct3D 11 loop.
+static bool F4RHI_ProcessCommandBufferPackets(BSGraphics::RendererShadowState* pstate, char** apBuffer, ID3D11Buffer* pbconstants, ID3D11Buffer* pvconstants,
+                                              int& iRasterState, int& iDepthStencilState, unsigned int& uiStencilRef)
+{
+    using namespace BSGraphics;
+    static F4RHI_GeoBegin_t* s_pBegin = 0;
+    static F4RHI_GeoDraw_t* s_pDraw = 0;
+    static F4RHI_GeoEnd_t* s_pEnd = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        s_bLooked = true;
+        if (HMODULE hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pBegin = reinterpret_cast<F4RHI_GeoBegin_t*>(GetProcAddress(hrhi, "F4RHI_GeoBegin"));
+            s_pDraw = reinterpret_cast<F4RHI_GeoDraw_t*>(GetProcAddress(hrhi, "F4RHI_GeoDraw"));
+            s_pEnd = reinterpret_cast<F4RHI_GeoEnd_t*>(GetProcAddress(hrhi, "F4RHI_GeoEnd"));
+        }
+    }
+    if (!s_pBegin || !s_pDraw || !s_pEnd)
+        return false;
+    F4GeoRun run;
+    run.version = 1;
+    run.indexed = pstate->bIndexedDraw ? 1 : 0;
+    run.context = DAT_146a8cb18;
+    run.blendFactor = DAT_142e36080;
+    if (!s_pBegin(&run))
+        return false;
+
+    ID3D11InputLayout* plastlayout = 0;
+    ID3D11BlendState* plastblend = 0;
+    Command* pcommand = (Command*)*apBuffer;
+    do
+    {
+        ++apBuffer;
+        _mm_prefetch(*apBuffer, _MM_HINT_T0);
+
+        unsigned int uiDrawCount = pcommand->ucDrawCount;
+        bool bdraw = false;
+        for (unsigned int i = 0; i < uiDrawCount && !bdraw; ++i)
+        {
+            if (pcommand->uiIndexCount[i] > 0)
+                bdraw = true;
+        }
+        if (bdraw)
+        {
+            int iCommandRasterState = pcommand->iRasterState;
+            unsigned int uiVertexConstantSize = pcommand->uiVertexConstantSize;
+            unsigned int uiTextureCount = pcommand->ucTextureCount;
+            unsigned int uiBufferCount = pcommand->ucBufferCount;
+            unsigned int uiCommandStencilRef = pcommand->ucStencilRef;
+            int iCommandDepthStencilState = pcommand->iDepthStencilState;
+            BSDynamicTriShape* pdynamic = pcommand->pDynamicTriShape;
+            unsigned int uiConstantSize = pcommand->uiConstantSize;
+            char* pconstants = pcommand->Data;
+            char* pvertexconstants = pconstants + uiConstantSize;
+            TextureCommand* ptexture = (TextureCommand*)(pvertexconstants + uiVertexConstantSize);
+            BufferCommand* pbuffercommand = (BufferCommand*)(ptexture + uiTextureCount);
+            CommandState* pcommandstate = (CommandState*)(pbuffercommand + uiBufferCount);
+
+            F4GeoDraw packet;
+            memset(&packet, 0, offsetof(F4GeoDraw, res));
+
+            if (pbconstants)
+            {
+                // previous bones to the pooled buffer of their size (vertex b9), current bones to vertex b10
+                Context* pcurrent = DAT_146a8cb20;
+                pcurrent->pCurrentPixelConstantBuffer = pcurrent->pConstantBufferPool[uiConstantSize >> 5];
+                packet.bonesCur = pconstants;
+                packet.bonesPrev = pconstants + (uiConstantSize >> 1);
+                packet.boneBytes = uiConstantSize >> 1;
+                packet.bonesPrevBuffer = pcurrent->pCurrentPixelConstantBuffer;
+            }
+            if (pvconstants)
+            {
+                packet.vsGeom = pvertexconstants;
+                packet.vsGeomBytes = uiVertexConstantSize;
+            }
+
+            ConstantBuffer* ppixelconstants = pcommandstate->pPixelConstants;
+            if (ppixelconstants)
+            {
+                if (ppixelconstants->uiPending > 0)
+                    WaitForSingleObjectEx(ppixelconstants->pRequestEvent->hEvent, INFINITE, FALSE);
+                packet.psGeom = ppixelconstants->pBuffer;
+                packet.set |= F4GEO_SET_PS_B2;
+            }
+
+            for (; ptexture != (TextureCommand*)pbuffercommand; ++ptexture)
+            {
+                if (packet.texCount == 16)
+                {
+                    // more than a packet holds: what is gathered so far goes ahead as a packet without draws
+                    s_pDraw(&packet);
+                    memset(&packet, 0, offsetof(F4GeoDraw, res));
+                }
+                F4GeoTex& rtex = packet.tex[packet.texCount++];
+                rtex.slot = ptexture->uiSlot;
+                rtex.srv = (*ptexture->ppTexture)->pShaderResourceView;
+                rtex.sampler = ptexture->ppSamplerStates[(*ptexture->ppTexture)->ucSamplerIndex];
+            }
+
+            for (; pbuffercommand != (BufferCommand*)pcommandstate; ++pbuffercommand)
+            {
+                ID3D11ShaderResourceView** ppview = 0;
+                switch (pbuffercommand->ucView)
+                {
+                case 0:
+                {
+                    StructuredBuffer* pbuffer = pbuffercommand->pStructuredBuffer;
+                    WaitStructuredBufferUntilReady(pbuffer, true);
+                    ppview = &pbuffer->pShaderResource;
+                    break;
+                }
+                case 1:
+                {
+                    Buffer* pbuffer = pbuffercommand->pBuffer;
+                    WaitBufferUntilReady(pbuffercommand->pBuffer, DAT_146a8cb18);
+                    ppview = &pbuffer->pShaderResource;
+                    break;
+                }
+                }
+                if (pbuffercommand->ucStage <= 1)
+                {
+                    if (packet.resCount == 8)
+                    {
+                        s_pDraw(&packet);
+                        memset(&packet, 0, offsetof(F4GeoDraw, res));
+                    }
+                    F4GeoRes& rres = packet.res[packet.resCount++];
+                    rres.srv = ppview ? *ppview : 0;
+                    rres.stage = pbuffercommand->ucStage;
+                    rres.slot = pbuffercommand->ucSlot;
+                }
+            }
+
+            ID3D11BlendState* pblend = pcommandstate->pBlendState;
+            if (pblend != plastblend)
+            {
+                packet.blend = pblend;
+                packet.set |= F4GEO_SET_BLEND;
+                plastblend = pblend;
+            }
+
+            if (iCommandRasterState != iRasterState)
+            {
+                iRasterState = iCommandRasterState;
+                packet.raster = DAT_14609c8c0[pstate->iRasterCullMode][iCommandRasterState][pstate->iRasterFillMode][pstate->iRasterDepthBias];
+                packet.set |= F4GEO_SET_RASTER;
+            }
+
+            if (iCommandDepthStencilState != iDepthStencilState || uiCommandStencilRef != uiStencilRef)
+            {
+                iDepthStencilState = iCommandDepthStencilState;
+                uiStencilRef = uiCommandStencilRef;
+                packet.depthStencil = DAT_14609bfb0[pstate->iDepthStencilMode][iCommandDepthStencilState];
+                packet.stencilRef = uiCommandStencilRef;
+                packet.set |= F4GEO_SET_DEPTH;
+            }
+
+            if (pdynamic)
+            {
+                pdynamic->uiFrameCount = DAT_146541f88;
+                DynamicTriShape* pshape = pdynamic->pDynamicTriShape;
+                DynamicTriShapeDrawData& rdrawdata = pdynamic->DynamicDrawData;
+                void* pmapped = gRenderer.MapDynamicTriShapeDynamicData(pdynamic, pshape, rdrawdata, 0);
+                unsigned int uiSize = pdynamic->uiDynamicDataSize;
+                memcpy_s(pmapped, uiSize, FUN_141bc3460(pdynamic), uiSize);
+                pdynamic->UnlockDynamicData();
+                ID3D11Buffer* pdynamicbuffer = rdrawdata.pBuffer;
+                DAT_146a8cb18->Unmap(pdynamicbuffer, 0);
+
+                WaitBufferUntilReady(pshape->pVertexBuffer, DAT_146a8cb18);
+                packet.vb0 = pshape->pVertexBuffer->pBuffer;
+                packet.vbStride0 = (unsigned int)(pshape->uiVertexDesc << 2) & 0x3C;
+                packet.vbOffset0 = pshape->pVertexBuffer->DataOffset;
+                packet.vb1 = pdynamicbuffer;
+                packet.vbStride1 = (unsigned int)(pshape->uiVertexDesc >> 2) & 0x3C;
+                packet.vbOffset1 = rdrawdata.uiOffset;
+            }
+            else if (pstate->bIndexedDraw)
+            {
+                Buffer* pvertexbuffer = pcommandstate->pVertexBuffer;
+                WaitBufferUntilReady(pvertexbuffer, DAT_146a8cb18);
+                packet.vb0 = pvertexbuffer->pBuffer;
+                packet.vbStride0 = pcommandstate->uiVertexStride;
+                packet.vbOffset0 = pvertexbuffer->DataOffset;
+            }
+
+            if (pstate->bIndexedDraw)
+            {
+                ID3D11InputLayout* playout = pcommandstate->pInputLayout;
+                if (playout != plastlayout)
+                {
+                    plastlayout = playout;
+                    packet.inputLayout = playout;
+                    packet.set |= F4GEO_SET_LAYOUT;
+                }
+                Buffer* pindexbuffer = pcommand->pIndexBuffer;
+                if (!pindexbuffer)
+                {
+                    pindexbuffer = pcommandstate->pIndexBuffer;
+                    WaitBufferUntilReady(pindexbuffer, DAT_146a8cb18);
+                }
+                packet.ib = pindexbuffer->pBuffer;
+                packet.ibFormat = DXGI_FORMAT_R16_UINT;
+                packet.ibOffset = pindexbuffer->DataOffset;
+                packet.set |= F4GEO_SET_IB;
+                packet.startIndex = pcommand->uiStartIndex;
+            }
+            else
+            {
+                // no index buffer and no layout (the packet's null pointers), as the Direct3D 11 loop sets them
+                plastlayout = 0;
+                packet.set |= F4GEO_SET_IB | F4GEO_SET_LAYOUT;
+            }
+            packet.drawCount = pcommand->ucDrawCount;
+            packet.indexCount = pcommand->uiIndexCount;
+            s_pDraw(&packet);
+        }
+        pcommand = (Command*)*apBuffer;
+    } while (pcommand);
+
+    s_pEnd();
+    return true;
+}
 void BSGraphics::Renderer::ProcessCommandBuffer(char** apBuffer)
 {
     RendererShadowState* pstate = GetRendererShadowState();
@@ -513,6 +776,8 @@ void BSGraphics::Renderer::ProcessCommandBuffer(char** apBuffer)
     int iRasterState = pstate->iRasterState;
     unsigned int uiStencilRef = pstate->uiStencilRef;
 
+    // F4RHI: in native mode the commands go to f4rhi.dll as packets; otherwise the loop below runs as it always did
+    if (!F4RHI_ProcessCommandBufferPackets(pstate, apBuffer, pbconstants, pvconstants, iRasterState, iDepthStencilState, uiStencilRef))
     do
     {
         ++apBuffer;

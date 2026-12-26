@@ -13,6 +13,7 @@
 #include <intrin.h>
 #include <float.h>
 #include <DirectXMath.h>
+#include "f4rhi_frametime.h"   // F4RHI: F4RHI_FrameTime() (f4rhi.dll, switch F4RHI_FRAMETIME); 0 without the DLL, and the changes below are then inactive
 
 // @f4 0x140dc85a0
 #pragma push_macro("HKMASKALIGN_SPECIAL_MEMBERS")
@@ -1128,15 +1129,20 @@ MOVE_RESULTS NavMeshMovement::Move(Actor& arActor, const NiPoint3& arPos, const 
                         float fMaxAngle = DAT_1437925d8 * DAT_1438532b4;
                         rotDir.setRotatedInverseDir(transf.getRotation(), navmeshNormHK);
                         unsigned int uiFlags = pController->uiFlags;
+                        // F4RHI: the slope alignment moves 30% of the way every frame; with F4RHI_FT_FACTORS, the
+                        // share a 1/60 s frame's 30% comes to over this frame's length
+                        float fSlopeBlend = 0.3f;
+                        if ((F4RHI_FrameTime() & F4RHI_FT_FACTORS) != 0)
+                            fSlopeBlend = F4RHI_Blend(0.3f, F4RHI_AppDelta);
                         if (IsBitSet(uiFlags, 26))
                         {
                             float fAngle = NiClamp(rotDir.getComponent(0).getReal() * -1.0f, -fMaxAngle, fMaxAngle);
-                            pController->fPitch = pController->fPitch + (fAngle - pController->fPitch) * 0.3f;
+                            pController->fPitch = pController->fPitch + (fAngle - pController->fPitch) * fSlopeBlend;
                         }
                         if (IsBitSet(uiFlags, 25))
                         {
                             float fAngle = NiClamp(rotDir.getComponent(1).getReal(), -fMaxAngle, fMaxAngle);
-                            pController->fRoll = pController->fRoll + (fAngle - pController->fRoll) * 0.3f;
+                            pController->fRoll = pController->fRoll + (fAngle - pController->fRoll) * fSlopeBlend;
                         }
                         hkQuaternionf hkrot;
                         hkrot.setAxisAngle(DAT_146543e20, -arActor.data.Angle.z);

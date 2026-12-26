@@ -11,3 +11,11 @@ results*.json
 /out/
 /obj/
 __pycache__/
+*.iso
+.local/
+rhi/out/
+# The f4_decomp_exe project is cloned here by the reader (README); it is not part of this tree.
+f4_decomp_exe-main/
+# Made on the user's machine from their own game files.
+f4rhi_*.bin
+f4rhi_*.bin.*

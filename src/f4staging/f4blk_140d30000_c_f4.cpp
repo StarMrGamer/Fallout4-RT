@@ -107,6 +107,27 @@ void Main::InitSky() {
 }
 }   // namespace f4m_140d3c380
 
+// F4RHI: the bridge DLL is told where the world's picture ends and the menus begin (rhi\f4rhi.cpp, F4RHI_FgHudless).
+// Frame generation wants the picture as it is before the menus are drawn over it: the DLL copies the back buffer when
+// frame generation is on (F4RHI_FG). The DLL's HDR output (F4RHI_HDR) and its forward-surface hand-over use the same
+// call as their mark that the interface follows. Without the DLL, or with a DLL that lacks the export, nothing happens.
+// Looked up once by name, as F4RHI_DlssGame is (f4blk_142870000_4_f4.cpp).
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_FgHudless_t(int background);
+static void F4RHI_FgHudless(bool abBackground)
+{
+    static F4RHI_FgHudless_t* s_pHudless = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pHudless = reinterpret_cast<F4RHI_FgHudless_t*>(GetProcAddress(hrhi, "F4RHI_FgHudless"));
+        s_bLooked = true;
+    }
+    if (s_pHudless)
+        s_pHudless(abBackground ? 1 : 0);
+}
 // @f4 0x140d3cbe0
 namespace f4m_140d3cbe0 {
 extern __declspec(thread) uint32_t DAT_146a8c9c0;
@@ -293,6 +314,7 @@ void Main::DrawWorld_And_UI(bool abBackground)
     DAT_14609a270 = false;
     if (!abBackground)
         MemoryManager::GetSingleton().GetThreadScrapHeap()->ClearKeepPages();
+    F4RHI_FgHudless(abBackground);   // F4RHI: the world is drawn, the menus follow (see above; nothing without f4rhi.dll)
     DAT_1458d0898->ScreenSpace_RenderMenus();
     DAT_1458d0898->EndRender();
 }

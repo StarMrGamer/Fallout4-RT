@@ -547,11 +547,57 @@ void FUN_1404e1630();
 void FUN_141dc92e0() throw();
 void FUN_14289e6e0(void* a);
 
+// F4RHI: latency. The bridge DLL (rhi\f4rhi.cpp, F4RHI_ReflexMark) is told where the main loop is: 0, the very start of
+// a frame, before anything of it is decided (the driver's low-latency sleep point and the start of the simulation);
+// 1, the input devices are about to be read; 2, the simulation is done and drawing begins. It does nothing unless
+// F4RHI_REFLEX or F4RHI_FG is on; without the DLL, or with a DLL that lacks the export, nothing happens. Looked up once
+// by name, as F4RHI_FgHudless is (f4blk_140d30000_c_f4.cpp). See docs/port/CHANGES.md 3.10; dev notes frame_generation.md, section 11.
+typedef void __cdecl F4RHI_ReflexMark_t(int point);
+static void F4RHI_ReflexMark(int aiPoint)
+{
+    static F4RHI_ReflexMark_t* s_pMark = 0;
+    static int s_iTries = 0;
+    if (!s_pMark && s_iTries < 4096)
+    {
+        // as BSTimer::Update does: should the loop ever turn before the renderer has loaded the DLL, look again later
+        // (the module found once, the export is looked up once: a DLL without it costs nothing more)
+        ++s_iTries;
+        if (HMODULE hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pMark = reinterpret_cast<F4RHI_ReflexMark_t*>(GetProcAddress(hrhi, "F4RHI_ReflexMark"));
+            s_iTries = 4096;
+        }
+    }
+    if (s_pMark)
+        s_pMark(aiPoint);
+}
+
+// F4RHI: the Umbra view query (docs/port/umbra_query.md). True when the bridge DLL wants the query launched before the
+// frame's job lists are woken instead of just after (F4RHI_UMBRA_EARLY; F4RHI_Umbra(0, 0), include/f4rhi_umbra.h). False
+// without the DLL, without the export or with the switch off. Looked up as F4RHI_ReflexMark is.
+typedef int __cdecl F4RHI_Umbra_t(int what, int arg);
+static bool F4RHI_UmbraEarly()
+{
+    static F4RHI_Umbra_t* s_pUmbra = 0;
+    static int s_iTries = 0;
+    if (!s_pUmbra && s_iTries < 4096)
+    {
+        ++s_iTries;
+        if (HMODULE hrhi = GetModuleHandleA("f4rhi.dll"))
+        {
+            s_pUmbra = reinterpret_cast<F4RHI_Umbra_t*>(GetProcAddress(hrhi, "F4RHI_Umbra"));
+            s_iTries = 4096;
+        }
+    }
+    return s_pUmbra && s_pUmbra(0, 0) != 0;
+}
+
 // src: PC_PDB_2019 0x140d38e60
 void Main::OnIdle()
 {
     UI* ui;
 
+    F4RHI_ReflexMark(0);   // F4RHI: the frame starts here
     bInMenuMode = DAT_1458d0898->menuMode > 0;
     bool running = !bInMenuMode && !bFreezeTime;
     if (bInMenuMode)
@@ -653,8 +699,13 @@ void Main::OnIdle()
     {
         DAT_145ac7a0c = DAT_145ac7a08;
         DAT_145ac7a08 = DAT_145ac7a08 + DAT_145b5b6d0;
+        // F4RHI: the view query's four tiles are handed to the job threads before the frame's lists are (the same call
+        // as the one a few lines down, which then finds the query out and does nothing)
+        if (DAT_145aa425c && F4RHI_UmbraEarly() && !FUN_1427ae2d0(DAT_1458d0aa8))
+            FUN_140d3c120(this);
         FUN_140cbcf70();
     }
+    F4RHI_ReflexMark(1);   // F4RHI: input is read from here on (in play by the job list just woken, otherwise a few lines down)
 
     if (DAT_145aa425c)
     {
@@ -742,6 +793,7 @@ void Main::OnIdle()
     if (DAT_1458cf080)
         FUN_1425728f0(DAT_145a679f0);
 
+    F4RHI_ReflexMark(2);   // F4RHI: the frame is drawn and presented by the two calls below
     FUN_140d3a9c0(this, DAT_14378edc8 > DAT_14378e528 ? DAT_14378edc8 : DAT_14378e528);
     FUN_140d38700(this);
 

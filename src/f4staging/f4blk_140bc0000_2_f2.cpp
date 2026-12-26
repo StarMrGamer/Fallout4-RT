@@ -113,7 +113,87 @@ inline float Normalize(float current, float min, float max)
     return result;
 }
 
-void FUN_140bc2040(void*, const MovieValue* options)
+// F4RHI: our own options as extra rows of this list (F4RHI_OPTIONS_INGAME=1 in f4rhi.dll; docs/port/CHANGES.md 3.13;
+// dev notes options_menu.md section 5), so that the renderer's settings are in the game's own Settings > Display. The
+// switch is on in the play configuration; no automated test covers the rows (none sends input).
+// The menu's movie passes the Display array in, this function fills the 17 rows the movie made, and the movie then
+// shows every element that has an ID, drawing it by its `movieType` (0 slider, 1 stepper with `options`, 2 checkbox).
+// So rows appended here are drawn like the game's own. The DLL says what the rows are
+// (F4RHI_OptionsMenuRow: 0 ends the list); no DLL, no such export or the switch off: nothing is appended.
+// A change comes back through OnSettingsValueChange (0x140bc3910) by the row's ID.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+bool FUN_1420c2970(MovieObjectInterface*, void* array, const MovieValue* value);   // Scaleform::GFx::Value::ObjectInterface::PushBack
+void FUN_1420ff480(void* movie, MovieValue* value, const char* className, const MovieValue* args, unsigned int argCount);   // Scaleform::GFx::Movie::CreateObject
+void FUN_1420ff050(void* movie, MovieValue* value);   // Scaleform::GFx::Movie::CreateArray
+struct F4RhiMenuRow { unsigned size; unsigned id; int movieType; int choiceCount; double value; const char* text; const char* choices[8]; };   // as in rhi\options\options_glue.inl
+typedef int __cdecl F4RHI_OptionsMenuRow_t(int row, F4RhiMenuRow* out);
+
+static void F4RHI_SetString(MovieValue& object, const char* name, const char* text)
+{
+    MovieValue v;
+    v.objectInterface = nullptr;
+    v.type = static_cast<MovieValue::ValueType>(6);   // VT_String: an unmanaged pointer, copied by the movie
+    v.data.object = const_cast<char*>(text);
+    FUN_1420d05e0(object.objectInterface, object.data.object, name, &v, object.IsDisplayObject());
+}
+
+static void F4RHI_AppendOptions(void* menu, const MovieValue* options)
+{
+    static F4RHI_OptionsMenuRow_t* s_pRow = 0;
+    static bool s_bLooked = false;
+    if (!s_bLooked)
+    {
+        if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+            s_pRow = reinterpret_cast<F4RHI_OptionsMenuRow_t*>(GetProcAddress(hrhi, "F4RHI_OptionsMenuRow"));
+        s_bLooked = true;
+    }
+    void* movie = menu ? *reinterpret_cast<void**>(static_cast<char*>(menu) + 0x40) : nullptr;   // IMenu::uiMovie
+    if (!s_pRow || !movie || !options || !options->objectInterface)
+        return;
+    for (int i = 0; i < 64; ++i)
+    {
+        F4RhiMenuRow row;
+        row.size = sizeof row;
+        if (!s_pRow(i, &row))
+            break;
+        OptionList entry;
+        entry.option.objectInterface = nullptr;
+        entry.option.type = MovieValue::Undefined;
+        FUN_1420ff480(movie, &entry.option, nullptr, nullptr, 0);
+        if (!entry.option.objectInterface)
+            break;
+        F4RHI_SetString(entry.option, "text", row.text);
+        entry.Set("movieType", static_cast<uint32_t>(row.movieType));
+        entry.Set("ID", row.id);
+        entry.Set("value", row.value);
+        entry.Set("defaultVal", row.value);   // the menu's "reset to defaults" leaves our rows as they are
+        if (row.movieType == 1)
+        {
+            MovieValue choices;
+            choices.objectInterface = nullptr;
+            choices.type = MovieValue::Undefined;
+            FUN_1420ff050(movie, &choices);
+            if (choices.objectInterface)
+            {
+                for (int c = 0; c < row.choiceCount && c < 8; ++c)
+                {
+                    MovieValue name;
+                    name.objectInterface = nullptr;
+                    name.type = static_cast<MovieValue::ValueType>(6);
+                    name.data.object = const_cast<char*>(row.choices[c]);
+                    FUN_1420c2970(choices.objectInterface, choices.data.object, &name);
+                }
+                FUN_1420d05e0(entry.option.objectInterface, entry.option.data.object, "options", &choices, false);
+                choices.Release();
+            }
+        }
+        FUN_1420c2970(options->objectInterface, options->data.object, &entry.option);
+        entry.option.Release();
+    }
+}
+
+void FUN_140bc2040(void* menu, const MovieValue* options)
 {
     OptionList list;
     list.option.objectInterface = nullptr;
@@ -182,5 +262,6 @@ void FUN_140bc2040(void*, const MovieValue* options)
     list.Set("pipboyColorUpdate", true);
 
     list.option.Release();
+    F4RHI_AppendOptions(menu, options);   // F4RHI: our rows after the game's 17 (see above); nothing without f4rhi.dll
 }
 }   // namespace f4m_140bc2040

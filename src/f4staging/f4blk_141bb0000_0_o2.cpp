@@ -1232,6 +1232,40 @@ public:
 	bool bRegistered;  // 159
 };
 
+// F4RHI: the bridge DLL's caster feed hears of every geometry made and destroyed (export F4RHI_GeometryLife, switch
+// F4RHI_CASTERS, on in the play configuration; docs/port/CHANGES.md 3.3; dev notes main_thread_cost.md section 9.11), so
+// that its ray tracing scene knows shadow casters no view has registered. The export is looked for now and then until the
+// DLL is there (geometry is made before the renderer loads it), then no more; without the DLL, with a DLL without the
+// export, or with the switch off, nothing happens and the constructors and the destructor are the original ones.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef void __cdecl F4RHI_GeometryLife_t(void* geometry, int born);
+static void F4RHI_GeometryLife(void* geometry, int born)
+{
+    static F4RHI_GeometryLife_t* volatile s_pLife = 0;
+    static volatile long s_lTries = 0;
+    F4RHI_GeometryLife_t* pLife = s_pLife;
+    if (!pLife)
+    {
+        long lTries = s_lTries;
+        if (lTries < 0)
+            return;
+        s_lTries = lTries < 0x100000 ? lTries + 1 : -1;
+        if (lTries & 0xff)
+            return;
+        void* hrhi = GetModuleHandleA("f4rhi.dll");
+        if (!hrhi)
+            return;
+        pLife = reinterpret_cast<F4RHI_GeometryLife_t*>(GetProcAddress(hrhi, "F4RHI_GeometryLife"));
+        if (!pLife)
+        {
+            s_lTries = -1;
+            return;
+        }
+        s_pLife = pLife;
+    }
+    pLife(geometry, born);
+}
 BSGeometry::BSGeometry()
 {
 	kModelBound.center0 = DAT_145c08da0;
@@ -1257,6 +1291,7 @@ BSGeometry::BSGeometry()
 		spProperties[0].m_pObject = 0;
 		p0->DecRefCount();
 	}
+	F4RHI_GeometryLife(this, 1);   // F4RHI: made (see above)
 }
 }   // namespace f4m_141bb0bc0
 

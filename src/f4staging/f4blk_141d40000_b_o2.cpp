@@ -537,11 +537,35 @@ struct Creator {
   char producerState[0x1c0];
   void *available, *signal;
 };
+// F4RHI: the number of upgraded textures swapped in a call (once a frame, render thread) is the game's DAT_143851a50
+// (32). When f4rhi.dll exports F4RHI_GameTexSwaps and answers a count (F4RHI_GAME_TEXSWAPS, default 0), that count is
+// used instead; what is left stays in the queue for the next frame, as it does today beyond 32. No DLL, no export or
+// 0: the game's figure. docs/port/CHANGES.md 3.12; dev notes hitches.md, "The game's share".
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef unsigned int __cdecl F4RHI_GameTexSwaps_t(void);
+static unsigned F4RHI_TexSwapLimit()
+{
+  static F4RHI_GameTexSwaps_t* s_pSwaps = 0;
+  static bool s_bLooked = false;
+  if (!s_bLooked)
+  {
+    if (void* hrhi = GetModuleHandleA("f4rhi.dll"))
+    {
+      s_pSwaps = reinterpret_cast<F4RHI_GameTexSwaps_t*>(GetProcAddress(hrhi, "F4RHI_GameTexSwaps"));
+      s_bLooked = true;
+    }
+  }
+  unsigned limit = s_pSwaps ? s_pSwaps() : 0;
+  return limit ? limit : DAT_143851a50;
+}
+
 // src: REASONED, copy queued mip ranges before replacing a streamed texture.
 void FUN_141d4b580(Creator *creator, Context *context) {
   CopyJob *job = creator->copyQueue.pop();
   if (!job)
     return;
+  const unsigned limit = F4RHI_TexSwapLimit();   // F4RHI: see above
   unsigned done = 0;
   do {
     Texture *texture = job->texture;
@@ -590,7 +614,7 @@ void FUN_141d4b580(Creator *creator, Context *context) {
     request->job = job;
     FUN_141d4d780(reinterpret_cast<JobQueue *>(creator->queue), request);
     SetEvent(creator->signal);
-  } while (++done < DAT_143851a50 && (job = creator->copyQueue.pop()) != 0);
+  } while (++done < limit && (job = creator->copyQueue.pop()) != 0);   // F4RHI: limit is DAT_143851a50 unless the DLL names another (see above)
 }
 }   // namespace f4m_141d4b580
 
