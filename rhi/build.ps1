@@ -36,6 +36,7 @@ if ($LASTEXITCODE) { throw "dxc failed ($LASTEXITCODE)" }
 
 # the ray tracing passes of rhi\rt (F4RHI_SOFTSHADOWS, F4RHI_GI): compute shaders, headers into rhi\out\rt (rt\rt_passes.cpp includes them)
 $rtOut = Join-Path $out 'rt'; New-Item -ItemType Directory -Force $rtOut | Out-Null
+. (Join-Path $here 'rt\one_query.ps1')
 foreach ($s in @(@('rt_prep.hlsl', 'main', 'kRtPrepCs', 'rt_prep_cs.h'), @('rt_shadow.hlsl', 'main', 'kRtShadowCs', 'rt_shadow_cs.h'), @('rt_gi.hlsl', 'trace', 'kRtGiTraceCs', 'rt_gi_trace_cs.h'),
                      @('rt_gi.hlsl', 'upsample', 'kRtGiUpsampleCs', 'rt_gi_upsample_cs.h'), @('rt_gi.hlsl', 'downsample', 'kRtGiDownsampleCs', 'rt_gi_downsample_cs.h'), @('rt_denoise.hlsl', 'temporal', 'kRtTemporalCs', 'rt_temporal_cs.h'), @('rt_denoise.hlsl', 'atrous', 'kRtAtrousCs', 'rt_atrous_cs.h'),
                      @('rt_lights.hlsl', 'trace', 'kRtLightsTraceCs', 'rt_lights_trace_cs.h'), @('rt_lights.hlsl', 'accumulate', 'kRtLightsAccumulateCs', 'rt_lights_accumulate_cs.h'), @('rt_lights.hlsl', 'resolve', 'kRtLightsResolveCs', 'rt_lights_resolve_cs.h'), @('rt_lights.hlsl', 'down', 'kRtLightsDownCs', 'rt_lights_down_cs.h'), @('rt_lights.hlsl', 'census', 'kRtLightsCensusCs', 'rt_lights_census_cs.h'),
@@ -44,7 +45,8 @@ foreach ($s in @(@('rt_prep.hlsl', 'main', 'kRtPrepCs', 'rt_prep_cs.h'), @('rt_s
                      @('rt_restir_gi.hlsl', 'rg_prep', 'kRtRestirPrepCs', 'rt_restir_prep_cs.h'), @('rt_restir_gi.hlsl', 'rg_sample', 'kRtRestirSampleCs', 'rt_restir_sample_cs.h'),   # ReSTIR GI (F4RHI_GI=restir; rt\rt_restir_gi.cpp)
                      @('rt_restir_gi.hlsl', 'rg_spatial', 'kRtRestirSpatialCs', 'rt_restir_spatial_cs.h'), @('rt_restir_gi.hlsl', 'rg_upsample', 'kRtRestirUpsampleCs', 'rt_restir_upsample_cs.h'),
                      @('rt_cache.hlsl', 'cache_update', 'kRtCacheUpdateCs', 'rt_cache_update_cs.h'))) {   # the radiance cache (F4RHI_GI_CACHE / F4RHI_GI_BOUNCES; rt\rt_cache.cpp)
-    & $dxc.FullName -nologo -T cs_6_5 -E $s[1] -O3 -Vn $s[2] -Fh (Join-Path $rtOut $s[3]) (Join-Path $here ('rt\' + $s[0])) | Out-Null
+    $one = @(OneQuery $s[3])
+    & $dxc.FullName -nologo -T cs_6_5 -E $s[1] -O3 @one -Vn $s[2] -Fh (Join-Path $rtOut $s[3]) (Join-Path $here ('rt\' + $s[0])) | Out-Null
     if ($LASTEXITCODE) { throw "dxc failed on rt\$($s[0]) $($s[1]) ($LASTEXITCODE)" }
 }
 $nrdInc = ''; $nrdLink = ''

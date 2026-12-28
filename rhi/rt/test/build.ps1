@@ -17,6 +17,7 @@ $vs = & $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools
 if (-not $vs) { throw 'Visual Studio C++ tools not found' }
 $dxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" | Sort-Object FullName | Select-Object -Last 1
 if (-not $dxc) { throw 'dxc.exe not found in the Windows SDK' }
+. (Join-Path $rt 'one_query.ps1')
 
 # file, entry point, name of the array and of the header
 $shaders = @(
@@ -48,7 +49,8 @@ $shaders = @(
     @('test\lights_test.hlsl', 'fullscreen', 'kLtFullscreenVs', 'lights_test_fullscreen_vs.h', 'vs_6_5'))
 foreach ($s in $shaders) {
     $profile = if ($s.Count -gt 4) { $s[4] } else { 'cs_6_5' }
-    & $dxc.FullName -nologo -T $profile -E $s[1] -O3 -Vn $s[2] -Fh (Join-Path $out $s[3]) (Join-Path $rt $s[0]) | Out-Null
+    $one = @(OneQuery $s[3])
+    & $dxc.FullName -nologo -T $profile -E $s[1] -O3 @one -Vn $s[2] -Fh (Join-Path $out $s[3]) (Join-Path $rt $s[0]) | Out-Null
     if ($LASTEXITCODE) { throw "dxc failed on $($s[0]) $($s[1]) ($LASTEXITCODE)" }
 }
 
