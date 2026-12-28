@@ -31,12 +31,12 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
 ### New in 1.3
 
 - **Metal drawn as metal.** Bare steel, copper and brass reflect more strongly, in their own colour. Paint, rust and wood on
-  the same object are told apart from it. Off until you switch it on.
-- **Ray-traced reflections on metal**, without the speck pattern of the earlier attempt. Off until you switch them on. They need
-  Ray Reconstruction, so an NVIDIA RTX card.
-- **A window for our settings**, with six pages and a few words beside every row: what it does and what it costs. It is new and has
-  been tried in one short session of play; there is a switch that brings the old list back.
-- A frame counter for the top left corner. It is off; the window's page "Performance" has the switch.
+  the same object are told apart. This stays off until you switch it on.
+- **Ray-traced reflections on metal**, without the speck pattern of an earlier attempt. Off until you switch it on. As of right now
+  it only support Ray Reconstruction, so an NVIDIA RTX card is required. If you own an AMD card and want to test with Ray Regen hit me up.
+- **A window for our settings**, with six pages and a few words beside every row: what each does and what it costs. It's new and has
+  been tried in one short session of play; there is a switch that brings the old list back. Allows you to see the changes live in the game
+- A frame counter for the top left corner. It's off; the window's page "Performance" has the switch.
 
 The [release notes](docs/release/RELEASE_NOTES_1.3.md) have the details, and every row of the window. Version 1.2 brought
 steadier frames, FSR and XeSS, the original's colours and sunbeams in ground fog: see
