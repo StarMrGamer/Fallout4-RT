@@ -24,6 +24,7 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
 | Branch | What it is |
 |---|---|
 | [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | **the current version, this page.** [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
+| [`fallout-classic`](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic) | **Fallout Classic**: version 1.2 with a mode that plays Fallout 4 from above, like the first two Fallouts, with fights in turns. An early state with known faults |
 | [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | the first version, kept as it was |
 
 ### New in 1.2
