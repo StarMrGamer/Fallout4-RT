@@ -14,6 +14,7 @@ $vs = & $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools
 if (-not $vs) { throw 'Visual Studio C++ tools not found' }
 $dxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" | Sort-Object FullName | Select-Object -Last 1
 if (-not $dxc) { throw 'dxc.exe not found in the Windows SDK' }
+. (Join-Path $rt 'one_query.ps1')
 
 # file, entry point, name of the array and of the header (the first four are the ones rhi\build.ps1 builds for f4rhi.dll)
 $shaders = @(
@@ -27,7 +28,8 @@ $shaders = @(
     @('test\refl_test.hlsl', 'composite', 'kReflTestCompositeCs', 'refl_test_composite_cs.h'),
     @('test\refl_test.hlsl', 'reference', 'kReflTestReferenceCs', 'refl_test_reference_cs.h'))
 foreach ($s in $shaders) {
-    & $dxc.FullName -nologo -T cs_6_5 -E $s[1] -O3 -Vn $s[2] -Fh (Join-Path $out $s[3]) (Join-Path $rt $s[0]) | Out-Null
+    $one = @(OneQuery $s[3])
+    & $dxc.FullName -nologo -T cs_6_5 -E $s[1] -O3 @one -Vn $s[2] -Fh (Join-Path $out $s[3]) (Join-Path $rt $s[0]) | Out-Null
     if ($LASTEXITCODE) { throw "dxc failed on $($s[0]) $($s[1]) ($LASTEXITCODE)" }
 }
 # rt_passes.cpp (the blue noise and the light grid come from it) needs the other passes' headers too
@@ -36,7 +38,8 @@ foreach ($s in @(@('rt_prep.hlsl', 'main', 'kRtPrepCs', 'rt_prep_cs.h'), @('rt_s
                      @('rt_gi.hlsl', 'downsample', 'kRtGiDownsampleCs', 'rt_gi_downsample_cs.h'), @('rt_lights.hlsl', 'trace', 'kRtLightsTraceCs', 'rt_lights_trace_cs.h'), @('rt_lights.hlsl', 'accumulate', 'kRtLightsAccumulateCs', 'rt_lights_accumulate_cs.h'),
                      @('rt_lights.hlsl', 'resolve', 'kRtLightsResolveCs', 'rt_lights_resolve_cs.h'), @('rt_lights.hlsl', 'down', 'kRtLightsDownCs', 'rt_lights_down_cs.h'))) {
     if (Test-Path (Join-Path $out $s[3])) { continue }
-    & $dxc.FullName -nologo -T cs_6_5 -E $s[1] -O3 -Vn $s[2] -Fh (Join-Path $out $s[3]) (Join-Path $rt $s[0]) | Out-Null
+    $one = @(OneQuery $s[3])
+    & $dxc.FullName -nologo -T cs_6_5 -E $s[1] -O3 @one -Vn $s[2] -Fh (Join-Path $out $s[3]) (Join-Path $rt $s[0]) | Out-Null
     if ($LASTEXITCODE) { throw "dxc failed on $($s[0]) $($s[1]) ($LASTEXITCODE)" }
 }
 
