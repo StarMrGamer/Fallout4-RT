@@ -21,19 +21,28 @@ uint2 PassSize() { return (uint2(g_size) + p_a - 1) / p_a; }
 float3 PosAt(int2 q, float dist) { return g_cameraPos + ViewDir(float2(q * p_a) + 0.5) * dist; }
 float3 Signal(int2 q) { float4 v = t_a.Load(int3(q, 0)); return (p_d & 16) ? v.aaa : v.rgb; }
 
+// A group's 8 x 8 pixels and the two around them, read once for the group instead of 25 times a pixel.
+groupshared float4 s_near[144];   // rgb signal, a: 1 where there is a surface
 [numthreads(8, 8, 1)]
-void temporal(uint3 id : SV_DispatchThreadID)
+void temporal(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 {
-    int2 px = id.xy; int2 size = PassSize(); if (px.x >= size.x || px.y >= size.y) return;
+    int2 px = id.xy; int2 size = PassSize(), corner = int2(group.xy * 8) - 2;
+    for (uint t = thread; t < 144; t += 64) {
+        int2 q = corner + int2(t % 12, t / 12); float4 v = 0;
+        if (all(q >= 0) && all(q < size) && t_geo.Load(int3(q, 0)).w > 0) v = float4(Signal(q), 1);
+        s_near[t] = v;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (px.x >= size.x || px.y >= size.y) return;
+    uint at = (thread / 8 + 2) * 12 + thread % 8 + 2;
     float4 geo = t_geo.Load(int3(px, 0)); float3 raw = Signal(px);
     if (geo.w <= 0) { u_0[px] = float4(raw, 0); u_1[px] = 0; u_2[px] = float4(raw, 0); return; }
 
     // this frame's neighbourhood: mean and spread, of the colour (for the clamp) and of the luma (variance while the history is short)
     float3 m1 = 0, m2 = 0; float n = 0;
     for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {
-        int2 q = px + int2(x, y); if (any(q < 0) || any(q >= size)) continue;
-        if (t_geo.Load(int3(q, 0)).w <= 0) continue;
-        float3 c = Signal(q); m1 += c; m2 += c * c; n += 1;
+        float4 v = s_near[at + y * 12 + x]; if (v.a <= 0) continue;
+        m1 += v.rgb; m2 += v.rgb * v.rgb; n += 1;
     }
     m1 /= n; m2 /= n; float3 sd = sqrt(max(0, m2 - m1 * m1));
 
