@@ -4,7 +4,7 @@
 # SDK is copied into the repository and no DLL is added. Without -Nrd the DLL is what it was: the switch then logs that
 # this build has no NRD and the passes' own denoiser runs.
 # -NoRr: without DLSS Ray Reconstruction (F4RHI_DLSS_RR then logs that this build has none); also what happens by itself when the SDK folder has no dlssd headers.
-param([string]$Dlss = 'C:\F4Toolchain\DLSS', [string]$Nvapi = 'C:\F4Toolchain\nvapi', [switch]$NoGgxTable, [switch]$Nrd, [string]$NrdSdk = 'C:\F4Toolchain\nrd', [string]$NrdLib = 'C:\F4Toolchain\nrd_build', [switch]$NoRr)
+param([string]$Dlss = 'C:\F4Toolchain\DLSS', [string]$Nvapi = 'C:\F4Toolchain\nvapi', [switch]$NoGgxTable, [switch]$Nrd, [string]$NrdSdk = 'C:\F4Toolchain\nrd', [string]$NrdLib = 'C:\F4Toolchain\nrd_build', [switch]$NoRr, [string]$Fsr = 'C:\F4Toolchain\fsr\sdk\Kits\FidelityFX', [string]$Xess = 'C:\F4Toolchain\xess\sdk')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -63,6 +63,15 @@ if ($LASTEXITCODE) { throw "dxc failed on dlss\rr_guides.hlsl ($LASTEXITCODE)" }
 $rr = (-not $NoRr) -and (Test-Path (Join-Path $Dlss 'include\nvsdk_ngx_helpers_dlssd.h'))
 $rrDef = if ($rr) { '' } else { Write-Host 'DLSS Ray Reconstruction left out of this build (F4RR_OFF)'; ' /DF4RR_OFF' }
 
+# AMD FSR and Intel XeSS (F4RHI_UPSCALER; rhi\upscale, docs/port/upscalers.md): headers from the SDK folders, nothing linked (the DLLs are loaded at run time) and
+# nothing copied into the repository. Without a folder the DLL builds all the same and says at run time that it has no such upscaler.
+$upOut = Join-Path $out 'upscale'; New-Item -ItemType Directory -Force $upOut | Out-Null
+& $dxc.FullName -nologo -T cs_6_0 -E main -O3 -Vn kUpConvertCs -Fh (Join-Path $upOut 'up_convert_cs.h') (Join-Path $here 'upscale\up_convert.hlsl') | Out-Null
+if ($LASTEXITCODE) { throw "dxc failed on upscale\up_convert.hlsl ($LASTEXITCODE)" }
+$upInc = ' /I"' + $upOut + '"'
+if (Test-Path (Join-Path $Fsr 'upscalers\include\ffx_upscale.h')) { $upInc += ' /DF4UP_FSR /I"' + $Fsr + '"'; foreach ($n in 'loader', 'upscaler') { Copy-Item (Join-Path $Fsr "signedbin\amd_fidelityfx_${n}_dx12.dll") $out -Force } } else { Write-Host "FidelityFX SDK not found at $Fsr`: no FSR in this build" }
+if (Test-Path (Join-Path $Xess 'inc\xess\xess_d3d12.h')) { $upInc += ' /DF4UP_XESS /I"' + $Xess + '\inc"'; Copy-Item (Join-Path $Xess 'bin\libxess.dll') $out -Force } else { Write-Host "XeSS SDK not found at $Xess`: no XeSS in this build" }
+
 # feedback occlusion culling (F4RHI_CULL; rhi\cull, docs/port/native_culling.md): compute shaders, headers into rhi\out\cull (cull\f4cull_core.cpp includes them)
 $cullOut = Join-Path $out 'cull'; New-Item -ItemType Directory -Force $cullOut | Out-Null
 foreach ($s in @(@('cull_hzb.hlsl', 'kCullHzbMip0Cs', 'cull_hzb_mip0_cs.h', 'MIP0'), @('cull_hzb.hlsl', 'kCullHzbDownCs', 'cull_hzb_down_cs.h', 'DOWN'), @('cull_test.hlsl', 'kCullTestCs', 'cull_test_cs.h', 'TEST'))) {
@@ -82,7 +91,7 @@ if (-not $NoGgxTable -or -not (Test-Path (Join-Path $ggxTable 'ggx_table.h'))) {
 # NvAPI (F4RHI_REFLEX, fg\f4reflex.cpp): header and import library from the SDK folder (R620, MIT licence), never copied into the repository.
 # Without the folder the DLL builds all the same and F4RHI_REFLEX logs that this build has no NvAPI.
 $nv = Test-Path (Join-Path $Nvapi 'nvapi.h'); $nvInc = if ($nv) { ' /DF4REFLEX_NVAPI /I"' + $Nvapi + '"' } else { '' }; $nvLib = if ($nv) { ' "' + $Nvapi + '\amd64\nvapi64.lib"' } else { Write-Host "NvAPI not found at $Nvapi`: F4RHI_REFLEX will report it unavailable"; '' }
-$dll = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /LD' + $nvInc + $nrdInc + $rrDef + ' /I"' + $Dlss + '\include" /I"' + $ggxTable + '" /I"' + $rtOut + '" /I"' + $cullOut + '" /I"' + $dlssOut + '" "' + $here + '\f4rhi.cpp" "' + $here + '\dlss\f4rr.cpp" "' + $here + '\native\n11.cpp" "' + $here + '\lighting\ggx_hook.cpp" "' + $here + '\rt\rt_passes.cpp" "' + $here + '\rt\rt_nrd.cpp" "' + $here + '\rt\rt_reflect.cpp" "' + $here + '\rt\rt_restir_gi.cpp" "' + $here + '\rt\rt_cache.cpp" "' + $here + '\fg\f4fg.cpp" "' + $here + '\fg\f4reflex.cpp" "' + $here + '\cull\f4cull_core.cpp" /Fo"' + $out + '\\" /Fe"' + $out +
+$dll = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /LD' + $nvInc + $nrdInc + $rrDef + $upInc + ' /I"' + $Dlss + '\include" /I"' + $ggxTable + '" /I"' + $rtOut + '" /I"' + $cullOut + '" /I"' + $dlssOut + '" "' + $here + '\f4rhi.cpp" "' + $here + '\dlss\f4rr.cpp" "' + $here + '\upscale\f4up.cpp" "' + $here + '\native\n11.cpp" "' + $here + '\lighting\ggx_hook.cpp" "' + $here + '\rt\rt_passes.cpp" "' + $here + '\rt\rt_nrd.cpp" "' + $here + '\rt\rt_reflect.cpp" "' + $here + '\rt\rt_restir_gi.cpp" "' + $here + '\rt\rt_cache.cpp" "' + $here + '\fg\f4fg.cpp" "' + $here + '\fg\f4reflex.cpp" "' + $here + '\cull\f4cull_core.cpp" /Fo"' + $out + '\\" /Fe"' + $out +
        '\f4rhi.dll" /link /MAP:"' + $out + '\f4rhi.map" /DEBUG:NONE d3d11.lib d3d12.lib dxgi.lib user32.lib advapi32.lib d3dcompiler.lib "' + $Dlss + '\lib\Windows_x86_64\x64\nvsdk_ngx_s.lib"' + $nvLib + $nrdLink
 cmd /c $dll
 if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE)" }

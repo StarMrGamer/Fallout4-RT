@@ -16,6 +16,24 @@
 #include "rt_common.hlsli"
 #include "rt_cache.hlsli"   // the world-space radiance cache (RT_FLAG_CACHE; docs\port\rt_bounces.md)
 
+// The colour a surface gives the light it throws back. F4RHI_GI_COLOUR: with less than 100 % the surface's colour is drawn
+// towards the grey of the same luminance, so that a sunlit red wall lights the street as brightly as before but less red. The
+// constant is the grey's share, 0 (as given by whoever does not know of it): the surface's own colour.
+#define g_bounceGrey g_pad2
+float3 Thrown(float3 albedo) { return lerp(albedo, Luma(albedo).xxx, saturate(g_bounceGrey)); }
+// The same switch for the colour of the sunlight itself. The game lights whatever the sun does not reach with its ambient
+// alone, outdoors a blue sky; bounced sunlight is as bright there and white, and orange-brown paint which the original shows
+// as mustard yellow turns orange (measured at one wall by day: green / red 0.58 in the original, 0.37 with white light,
+// 0.59 with the ambient's colour). So the sun's part of the light at a hit goes from the sun's colour towards that of the
+// game's ambient from the hit's direction, at the same luminance (light that has that colour already stays as it is: this
+// is applied at every bounce). share: how much of the light is the sun's, 0..1. Lamps, fires and glowing things keep theirs.
+float3 SunTint(float3 light, float share, float3 d)
+{
+    float3 sky = Sky(d); float ls = Luma(sky);
+    if (g_bounceGrey <= 0 || share <= 0 || ls <= 1e-5) return light;
+    return lerp(light, sky * (Luma(light) / ls), saturate(g_bounceGrey) * saturate(share));
+}
+
 // What a hit sends back along the ray. Light arriving there, in order of preference:
 //   the hit was on screen last frame and RT_FLAG_LIT: last frame's lit picture (t_b: all the diffuse light the game
 //     and these passes put on that pixel - sun, every local light with the game's own shadows, indirect light), so the
@@ -37,7 +55,11 @@ float3 Shade(uint2 px, uint k, float3 at, float3 d, RtHit h)
             int2 hp = int2(uv * g_size * 0.5); float4 gp = t_geoPrev.Load(int3(hp, 0));
             float expect = length(at - g_prevCameraPos);
             if (gp.w > 0 && abs(gp.w - expect) < 0.03 * expect + 2 && dot(gp.xyz, h.normal) > 0.5) {
-                if (g_flags & RT_FLAG_LIT) return h.emissive + h.albedo * max(t_b.Load(int3(hp * 2, 0)).rgb, 0) * g_litScale;   // (the pixel the geometry test was made for)
+                if (g_flags & RT_FLAG_LIT) {
+                    float3 lit = max(t_b.Load(int3(hp * 2, 0)).rgb, 0) * g_litScale;   // (the pixel the geometry test was made for)
+                    if (g_flags & RT_FLAG_SUN) lit = SunTint(lit, Luma(g_sunColor) * saturate(dot(h.normal, g_toSun)) / max(Luma(lit), 1e-4), d);   // the most the sun can have given of it (whether it does is not known here): by night a fire's light keeps its colour
+                    return h.emissive + Thrown(h.albedo) * lit;
+                }
                 bounce = t_a.Load(int3(hp, 0)).rgb; seen = true;
             }
         }
@@ -48,10 +70,10 @@ float3 Shade(uint2 px, uint k, float3 at, float3 d, RtHit h)
     float3 from = at + h.normal * g_rayBias;
     if (g_flags & RT_FLAG_SUN) {
         float nl = dot(h.normal, g_toSun);
-        if (nl > 0) light += g_sunColor * nl * Visibility(from, SunSample(float2(Rand(px, k, 2), Rand(px, k, 3))), 0, g_shadowRayLength);
+        if (nl > 0) { light = g_sunColor * nl * Visibility(from, SunSample(float2(Rand(px, k, 2), Rand(px, k, 3))), 0, g_shadowRayLength); light = SunTint(light, 1, d); }
     }
     light += LocalLights(at, h.normal, from, Rand(px, k, 4), Rand(px, k, 5));
-    return h.emissive + h.albedo * (light + bounce);
+    return h.emissive + Thrown(h.albedo) * (light + bounce);
 }
 
 [numthreads(8, 8, 1)]
