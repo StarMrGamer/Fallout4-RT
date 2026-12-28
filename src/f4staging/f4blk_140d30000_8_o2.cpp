@@ -619,6 +619,34 @@ static bool F4RHI_UmbraEarly()
     return s_pUmbra && s_pUmbra(0, 0) != 0;
 }
 
+// F4RHI: the game asks for Tab and Alt every frame, to stand still while the player switches windows. Under Wine each question
+// goes to the window server (0.29 ms a frame at Faneuil Hall, Proton): it is asked every 50 ms and the answer kept.
+// F4RHI_INPUTPOLL=1 (live): every frame, as the game does (here and in FindConnectedGamepadID 0x141b31cf0).
+static bool F4RHI_AltTabHeld()
+{
+    typedef unsigned long __stdcall GetTickCount_t(void);
+    typedef unsigned long __stdcall GetEnv_t(const char*, char*, unsigned long);
+    static GetTickCount_t* s_pGetTickCount = 0;
+    static GetEnv_t* s_pGetEnv = 0;
+    static bool s_bEveryFrame = false;
+    if (!s_pGetTickCount)
+    {
+        s_pGetEnv = reinterpret_cast<GetEnv_t*>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetEnvironmentVariableA"));
+        s_pGetTickCount = reinterpret_cast<GetTickCount_t*>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetTickCount"));
+    }
+    static unsigned long s_uiAsked = 0;
+    static bool s_bHeld = false;
+    const unsigned long uiNow = s_pGetTickCount();
+    if (uiNow - s_uiAsked >= 50 || s_bEveryFrame)
+    {
+        s_uiAsked = uiNow;
+        char acValue[8] = { 0 };
+        s_bEveryFrame = s_pGetEnv("F4RHI_INPUTPOLL", acValue, sizeof acValue) && acValue[0] == '1';
+        s_bHeld = (GetAsyncKeyState(9) & 0x8000) && (GetAsyncKeyState(0x12) & 0x8000);
+    }
+    return s_bHeld;
+}
+
 // src: PC_PDB_2019 0x140d38e60
 void Main::OnIdle()
 {
@@ -636,7 +664,7 @@ void Main::OnIdle()
     FUN_14289a9e0(DAT_145aa4708, DAT_145aa41d8);
     FUN_141b62fc0(DAT_145a6bda0);
 
-    if ((GetAsyncKeyState(9) & 0x8000) && (GetAsyncKeyState(0x12) & 0x8000))
+    if (F4RHI_AltTabHeld())
         return;
 
     if (bInMenuMode)

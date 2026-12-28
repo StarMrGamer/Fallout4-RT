@@ -146,8 +146,35 @@ public:
     BSPCGamepadDeviceDelegate* pCurrentPCGamePadDelegate;
 };
 
+// F4RHI: with no controller connected the game looks for one in all four places every frame, in the job the main thread waits
+// for before it draws (0.11 ms a frame at Faneuil Hall, Proton). True: it looked less than a second ago and found none.
+// F4RHI_INPUTPOLL=1 (live): every frame, as the game does.
+extern "C" void* (__stdcall* __imp_GetModuleHandleA)(const char*);
+extern "C" void* (__stdcall* __imp_GetProcAddress)(void*, const char*);
+static bool F4RHI_LookedJustNow() {
+    typedef unsigned long __stdcall GetTickCount_t(void);
+    typedef unsigned long __stdcall GetEnv_t(const char*, char*, unsigned long);
+    static GetTickCount_t* s_pGetTickCount = 0;
+    static GetEnv_t* s_pGetEnv = 0;
+    static unsigned long s_uiLooked = 0;
+    if (!s_pGetTickCount) {
+        void* hKernel = __imp_GetModuleHandleA("kernel32.dll");
+        s_pGetEnv = reinterpret_cast<GetEnv_t*>(__imp_GetProcAddress(hKernel, "GetEnvironmentVariableA"));
+        s_pGetTickCount = reinterpret_cast<GetTickCount_t*>(__imp_GetProcAddress(hKernel, "GetTickCount"));
+        s_uiLooked = s_pGetTickCount() - 1000;
+    }
+    const unsigned long uiNow = s_pGetTickCount();
+    char acValue[8] = { 0 };
+    if (uiNow - s_uiLooked < 1000 && !(s_pGetEnv("F4RHI_INPUTPOLL", acValue, sizeof acValue) && acValue[0] == '1'))
+        return true;
+    s_uiLooked = uiNow;
+    return false;
+}
+
 // src: PC_PDB_2019 0x141b31cf0
 void BSPCGamepadDeviceHandler::FindConnectedGamepadID() {
+    if (deviceID == -1 && !connected && F4RHI_LookedJustNow())
+        return;
     BSPCGamepadDeviceDelegate* newDelegate = nullptr;
     bool wasConnected = (deviceID != -1);
     deviceID = -1;
