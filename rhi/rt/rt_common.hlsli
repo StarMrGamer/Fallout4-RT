@@ -263,7 +263,8 @@ float CornerAlpha(RtInstance i, uint prim, float2 bary)
 // are inlined at every call: with a query each, the indirect trace held 13. Mesa's driver for AMD (RADV) gives every query
 // its own stack, in the group's fast shared memory while they fit there and in scratch memory when they do not. Rays of a
 // shader never overlap (no candidate loop starts another ray), so with RT_ONE_QUERY they all share one. RX 7800 XT,
-// 1707 x 960: indirect trace 15.7 -> 5.5 ms indoors, 8.0 -> 2.5 in Boston. The builds define it for the shaders that trace
+// 1707 x 960: indirect trace 15.7 -> 5.5 ms indoors, 8.0 -> 2.5 in Boston. RTX 5090: the same time and the same
+// picture either way (rt_test.exe, 2560 x 1440). The builds define it for the shaders that trace
 // (one_query.ps1); one that traces nothing must not hold a query (dxc refuses it), and without it everything still works.
 // Two tidier forms (one shared trace function with a static query) hung vkd3d-proton's shader converter: test there.
 #ifdef RT_ONE_QUERY

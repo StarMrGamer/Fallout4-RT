@@ -79,7 +79,8 @@ with the project's own denoiser.
 
 ## Not covered
 
-- No AMD or Intel card has run this. FSR's machine-learning model has therefore never been seen here, only version 3.1.
+- We have no AMD or Intel card. FSR's machine-learning model has therefore never been seen here, only version 3.1. StarMrGamer runs it (FSR 4)
+  on a Radeon RX 7800 XT under Linux.
 - No reactive mask is given to FSR 3.1: smoke, fire and leaves in the wind can leave a short trail.
 - Frame generation and low latency (Anti-Lag 2, XeLL) of these makers are not built in; Reflex and DLSS frame
   generation remain NVIDIA's.

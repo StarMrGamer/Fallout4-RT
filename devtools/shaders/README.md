@@ -96,8 +96,8 @@ values differ bit for bit.
 Named sources for the families later work edits: `named.py write`, `named.py check`, `named.py cases` (tables in
 `names\`, their sources in `docs\port\shader_names.md`).
 
-Needs: Python 3.10+, the Windows SDK (fxc.exe, dxc.exe with dxil.dll, d3dcompiler_47.dll), Visual Studio 2022
-build tools for the harness. Nothing is downloaded and no third-party code is used.
+Needs: Python 3.10+, the Windows SDK (fxc.exe, dxc.exe with dxil.dll, d3dcompiler_47.dll; found on any drive, or named with
+`F4_WINDOWS_SDK`), Visual Studio 2022 build tools for the harness. Nothing is downloaded and no third-party code is used.
 
 ## Files
 

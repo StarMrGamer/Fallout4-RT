@@ -39,6 +39,21 @@ Like the versions before, this is **source only**: no game file, no executable, 
 - The code of Fallout Classic is part of the module now, and off. To play it, use its branch,
   [`fallout-classic`](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic): the pages and the settings for it are there.
 
+**Added after the first upload** (28 December 2026)
+
+- **Ray tracing on AMD cards is two to three times as fast.** All rays of a shader now share one ray query. Written and measured by
+  StarMrGamer ([pull request 4](https://github.com/theSchizz92/Fallout4-RT/pull/4)) on a Radeon RX 7800 XT under Linux, 2560 x 1440 with FSR 4 Quality, version 1.2:
+
+  | | Indirect light rays | Whole frame |
+  |---|---|---|
+  | Boston, Faneuil Hall | 8.0 to 2.5 ms | 18.4 to 13.0 ms |
+  | Sanctuary | 8.2 to 2.6 ms | 17.9 to 12.1 ms |
+  | Mass Fusion, indoors | 15.7 to 5.5 ms | 27.9 to 16.0 ms |
+
+  On an RTX 5090 it changes neither the time (within 1 %) nor the picture (51 test pictures, the same byte for byte).
+- **The build finds the Windows SDK on any drive** ([issue 6](https://github.com/theSchizz92/Fallout4-RT/issues/6)). It used to look under
+  `C:\Program Files (x86)` only. `F4_WINDOWS_SDK` names the folder by hand.
+
 Everything else is as in 1.2.
 
 ## Measured
@@ -52,7 +67,10 @@ What metal reflections add to a frame. RTX 5090, 3840 x 2160, HDR, DLSS Balanced
 | A lobby full of metal (Mass Fusion; 7.8 ms without) | 0.55 ms | 1.06 ms |
 
 It depends on how much metal is in view: sky, road and plants get no ray. At this resolution the reflections also take about 200 MB of
-video memory. Version 1.3 has not been measured on the walk through Boston that the README's table shows; those figures are 1.2's.
+video memory.
+
+On the walk through Boston that the README's table shows, at DLSS Quality with metal and its reflections on: 7.9 ms on average (126 fps),
+the slowest 1 % 10.1 and 10.7 ms. Two laps, not filmed; the table's own figures are 1.2's.
 
 ## Install
 
@@ -210,8 +228,12 @@ New in 1.3:
 
 As in 1.2:
 
-- **FSR and XeSS were tried on an NVIDIA card only.** No AMD or Intel card has run this project, as far as we know. FSR 3.1 can
-  leave a short trail behind smoke, fire and leaves in the wind.
+- **Other makers' cards:** one AMD card is known to run it, a Radeon RX 7800 XT under Linux with FSR 4. Nobody has reported AMD under
+  Windows, or an Intel card. We have only tried FSR 3.1 and XeSS on an NVIDIA card ourselves. FSR 3.1 can leave a short trail behind smoke,
+  fire and leaves in the wind.
+- **A black patch over the Pip-Boy's screen**, larger when zoomed in, has been reported once
+  ([issue 5](https://github.com/theSchizz92/Fallout4-RT/issues/5)). The cause is not known. We have not seen it ourselves. Our own play has
+  the game's depth of field switched off, so that is the first thing to try: `bDoDepthOfField=0` under `[Imagespace]` in `Fallout4Prefs.ini`.
 - **Dark surfaces under Ray Reconstruction**, dark metal indoors most of all, show single bright pixels for a frame
   and a slow warble. Known, not fixed.
 - **Moving shadows from outside the view** move in steps of three frames (the shadow of somebody walking behind you).

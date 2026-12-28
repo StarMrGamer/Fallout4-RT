@@ -29,8 +29,9 @@ if (-not (Test-Path (Join-Path $bytecode 'manifest.tsv'))) {
 }
 
 # 2. fxc and dxc
-$fxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\fxc.exe" | Sort-Object FullName | Select-Object -Last 1
-$dxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" | Sort-Object FullName | Select-Object -Last 1
+. (Join-Path $here '..\..\..\devtools\find_sdk.ps1')
+$fxc = Find-SdkTool 'fxc.exe'
+$dxc = Find-SdkTool 'dxc.exe'
 if (-not $fxc -or -not $dxc) { throw 'fxc.exe or dxc.exe not found in the Windows SDK' }
 $manifest = @{}
 foreach ($line in Get-Content (Join-Path $bytecode 'manifest.tsv')) { $f = $line -split "`t"; $manifest["$($f[0])|$($f[1])|$($f[2])"] = $f[5] }

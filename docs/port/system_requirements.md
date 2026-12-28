@@ -5,7 +5,7 @@ ray-traced lighting, DLSS, FSR or XeSS, and HDR). State: version 1.3; the measur
 
 **Please read first:** the build has only been run on one PC (GeForce RTX 5090, Ryzen 7 9800X3D, 32 GB, 3840 x 2160).
 What the software needs is certain. Which cards are fast enough is an estimate from those measurements and published
-card comparisons. Nothing below an RTX 5090 has been tried, and no AMD or Intel card.
+card comparisons. We have tried nothing below an RTX 5090, and no AMD or Intel card.
 
 ## At a glance
 
@@ -36,7 +36,8 @@ All three columns assume ray tracing on. The frame rates and the choice of card 
 
 ## AMD and Intel cards
 
-They have what the renderer and the ray tracing ask for, but the build has never been run on one. In place of DLSS there
+They have what the renderer and the ray tracing ask for. One is known to run it: a Radeon RX 7800 XT (version 1.2, Linux with Proton,
+2560 x 1440 with FSR 4 Quality), with 12 to 16 ms a frame in three places since its owner's change to the ray shaders, which 1.3 has. We have none ourselves. In place of DLSS there
 is AMD's FSR (any card with Direct3D 12) and Intel's XeSS (shader model 6.4 or newer), chosen with the setting "Upscaler"
 (options window, page "Performance") and tried here on a GeForce card only. If DLSS is the choice and the card has none, the build takes XeSS on an
 Intel card and FSR on any other. Each needs its maker's file beside the game (`docs/port/upscalers.md`); without one,

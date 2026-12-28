@@ -15,7 +15,8 @@ $out = Join-Path $root 'rhi\out\rt'; New-Item -ItemType Directory -Force $out | 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
 if (-not $vs) { throw 'Visual Studio C++ tools not found' }
-$dxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" | Sort-Object FullName | Select-Object -Last 1
+. (Join-Path $here '..\..\..\devtools\find_sdk.ps1')
+$dxc = Find-SdkTool 'dxc.exe'
 if (-not $dxc) { throw 'dxc.exe not found in the Windows SDK' }
 . (Join-Path $rt 'one_query.ps1')
 

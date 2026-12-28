@@ -14,7 +14,8 @@ $out = Join-Path $here 'out'; New-Item -ItemType Directory -Force $out | Out-Nul
 $vars = '"' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" >nul'
 
 # shaders that need shader model 6 (ray queries) are compiled here with dxc into headers the DLL includes
-$dxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" | Sort-Object FullName | Select-Object -Last 1
+. (Join-Path $here '..\devtools\find_sdk.ps1')
+$dxc = Find-SdkTool 'dxc.exe'
 if (-not $dxc) { throw 'dxc.exe not found in the Windows SDK' }
 & $dxc.FullName -nologo -T ps_6_5 -E main -O3 -Vn kRayTestPs -Fh (Join-Path $out 'raytest_ps.h') (Join-Path $here 'shaders\raytest.hlsl') | Out-Null
 if ($LASTEXITCODE) { throw "dxc failed ($LASTEXITCODE)" }

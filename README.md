@@ -45,8 +45,8 @@ steadier frames, FSR and XeSS, the original's colours and sunbeams in ground fog
 
 One recorded walk of 81 seconds through downtown Boston at noon (Bunker Hill to Goodneighbor), played back three times on
 the same PC: RTX 5090, Ryzen 7 9800X3D, 3840 x 2160, the same game settings, filmed, no frame generation. **These are the
-figures of version 1.2.** 1.3 has not been measured on this walk. Metal reflections, when you switch them on, added 0.24 to 0.55 ms a frame
-in the three places that were measured.
+figures of version 1.2.** 1.3 with metal and its reflections switched on took 7.9 ms (126 fps) on the same walk, the slowest 1 % 10.1 and
+10.7 ms (two laps, not filmed). In three places measured on their own the reflections added 0.24 to 0.55 ms a frame.
 
 | | Original renderer | 1.0 | 1.2 |
 |---|---|---|---|
@@ -62,9 +62,11 @@ will give different figures: see the [system requirements](docs/port/system_requ
 ## Questions that come up
 
 - **Is there a download?** No. This is source code. You build it yourself, from your own copy of the game ("Build" below).
-- **Does it run on AMD or Intel cards?** It is meant to, but nobody has reported a run yet. Ray tracing needs DirectX
-  Raytracing 1.1 (Radeon RX 6000 or newer, Intel Arc). FSR and XeSS stand in for DLSS since 1.2; they were tried on an
-  NVIDIA card only. Reports are welcome as an issue, with `f4rhi.log`; read the log first, it contains folder names.
+- **Does it run on AMD or Intel cards?** On AMD, yes: [StarMrGamer](https://github.com/theSchizz92/Fallout4-RT/pull/4) runs version 1.2 on a
+  Radeon RX 7800 XT under Linux (Proton) with FSR 4, and wrote the change that makes the ray tracing two to three times as fast there. With it
+  they measured 12 to 16 ms a frame at 2560 x 1440, FSR Quality. It is in this version. AMD under Windows and Intel cards: no report yet.
+  Ray tracing needs DirectX Raytracing 1.1 (Radeon RX 6000 or newer, Intel Arc). Reports are welcome as an issue, with `f4rhi.log`;
+  read the log first, it contains folder names.
 - **Do mods work?** Ordinary ones (models, textures, plugins) load as before; only a few have been tried. Script extenders and
   plugins that rely on addresses inside the executable are not expected to work, because the executable is rebuilt.
 
@@ -107,7 +109,7 @@ Nothing in this list is supplied here; each is obtained from its owner under its
 |---|---|---|
 | **Fallout 4 for PC**, legally owned, and its **1.10.163 executable with plain code** | your own copy, as upstream's README describes. This repository does not supply the executable, any part of it, or any way to produce it. | the image is read by the build (`-Image`); it is never changed |
 | **Windows 10 or 11, 64-bit**; a graphics card with DXR 1.1 for ray tracing; an NVIDIA RTX card for DLSS, Ray Reconstruction and Reflex. Minimum and recommended systems: [`docs/port/system_requirements.md`](docs/port/system_requirements.md) | | |
-| **Visual Studio 2022** with the C++ x64 tools and a Windows SDK that has `dxc.exe` and `fxc.exe` | Microsoft | installed |
+| **Visual Studio 2022** with the C++ x64 tools and a Windows SDK that has `dxc.exe` and `fxc.exe` | Microsoft | installed, on any drive: the scripts ask Windows where. If they do not find it, name the folder: `$env:F4_WINDOWS_SDK = 'E:\Windows Kits\10'` |
 | **Python 3.10+**, **7-Zip**, **Git** | | on the path |
 | **Visual C++ 2012 Update 5** (and 2010, 2008, 2005 for a few files) | Microsoft's own packages, unpacked by upstream's `tools\get_vs2012.py` and its siblings | anywhere; set `F4_MSVC_ROOT`, `F4_MSVC2010_ROOT`, `F4_MSVC2008_ROOT`, `F4_MSVC2005_ROOT` |
 | **f4_decomp_exe** at commit `c0adbd16c1ca681fd4d9cc7bfd938c6441591c36` (builds the executable; a separate project under its own terms) | `git clone https://github.com/momusdigital/f4_decomp_exe f4_decomp_exe-main` in the root of this tree, then `git -C f4_decomp_exe-main checkout c0adbd16c1ca681fd4d9cc7bfd938c6441591c36` | `f4_decomp_exe-main\` (ignored by git here; its `decomp` submodule is not needed) |

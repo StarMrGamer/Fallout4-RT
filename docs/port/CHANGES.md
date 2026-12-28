@@ -176,6 +176,8 @@ One game function was changed for it (`Main::Swap`, [2.4](#24-game-functions-cha
 | The options window; on by default, run in the game in one short session | `F4RHI_OPTIONS_WINDOW` | [3.13](#313-in-game-display-options) |
 | The frame counter has a row, can be switched while playing and is drawn under HDR output; off by default | `F4RHI_COUNTER` | [3.15](#315-comparison-films-a-recorded-walk-and-a-frame-counter) |
 | The code of Fallout Classic is part of the module, switched off | `F4RHI_CLASSIC` | the branch `fallout-classic`, `docs/classic/` |
+| All rays of a shader share one ray query: two to three times as fast on an RX 7800 XT, no change on an RTX 5090 (by StarMrGamer, pull request 4) | build option `RT_ONE_QUERY` | [3.5](#one-ray-query-for-all-rays-of-a-shader-rt_one_query); `rhi/rt/one_query.ps1` |
+| The build scripts find the Windows SDK on any drive | `F4_WINDOWS_SDK` (environment, optional) | `devtools/find_sdk.ps1`, `devtools/shaders/sdk.py` |
 
 No game function was changed for it: the executable of 1.2 is the executable of 1.3.
 
@@ -848,6 +850,18 @@ under Ray Reconstruction and NRD are **built, switched off**. Checks **R10**, **
 - **State:** off by default; the darker look was preferred. The cache is emptied on entering another interior. It
   takes 24 MB whenever indirect light is on.
 
+#### One ray query for all rays of a shader (`RT_ONE_QUERY`)
+
+- **By** StarMrGamer (pull request 4).
+- **Problem:** the trace functions of `rt_common.hlsli` are inlined at every call, so the indirect trace held 13 `RayQuery` objects although its
+  rays never overlap. Mesa's Vulkan driver for AMD gives each query a stack of its own.
+- **What:** with `RT_ONE_QUERY` they share one. The builds define it for the eight shaders that trace (`rhi/rt/one_query.ps1`): the indirect trace,
+  sun shadows, lamps, both reflection traces, ReSTIR's two and the radiance cache. "First hit is enough" is a flag of the trace now, not of the type.
+- **Measured by the author** (RX 7800 XT, Linux, Proton, 2560 x 1440 with FSR 4 Quality, version 1.2, mean of two runs): indirect trace 8.0 to 2.5 ms
+  in Boston, 8.2 to 2.6 in Sanctuary, 15.7 to 5.5 in Mass Fusion; the frame 18.4 to 13.0, 17.9 to 12.1 and 27.9 to 16.0 ms.
+- **Measured here** (RTX 5090): every ray pass of `rt_test` within 1 % at 2560 x 1440 in 3840 x 2160 (two runs each); 51 of 51 test pictures the same
+  byte for byte. On the walk through Boston: indirect trace 1.277 and 1.278 ms, frame 7.94 and 7.92 ms (one lap each).
+
 #### Tried and left out
 
 | What | Result | Why it is out |
@@ -1202,7 +1216,8 @@ DLSS before post-processing, motion-vector corrections and frame generation are 
   light then goes through this project's own denoiser. One that cannot run is replaced by one that can, and the log says why.
 - **Measured** (3840 x 2160 from 2560 x 1440, a street in the morning, one launch each): 8.50 ms with DLSS and Ray Reconstruction, 6.36 with
   FSR 3.1.6, 6.38 to 6.53 with XeSS 2.0.2; the last two at the test display's frame limit.
-- **Not tried:** any AMD or Intel card, and so FSR's machine-learning model. Document `upscalers.md`.
+- **Not tried by us:** any AMD or Intel card, and so FSR's machine-learning model. StarMrGamer runs version 1.2 with FSR 4 on a Radeon RX 7800 XT
+  under Linux (pull request 4). Document `upscalers.md`.
 
 #### Ray Reconstruction (`F4RHI_DLSS_RR=1`)
 
@@ -2005,7 +2020,8 @@ Defaults are given as full profile / lite profile where they differ.
 
 | Item | State |
 |---|---|
-| **Other makers' cards** | FSR and XeSS are built in and were tried on an NVIDIA card. No run on an AMD or Intel card is known ([3.10](#310-dlss-ray-reconstruction-hdr-reflex)) |
+| **Other makers' cards** | FSR and XeSS are built in; we tried them on an NVIDIA card. One AMD card is known to run it (Radeon RX 7800 XT, Linux, FSR 4). No report of AMD under Windows or of an Intel card ([3.10](#310-dlss-ray-reconstruction-hdr-reflex)) |
+| **Black patch over the Pip-Boy's screen** | Reported once (issue 5), not seen here, cause not known. Not tried here: the Pip-Boy with the game's depth of field on (the Pip-Boy uses the standard one, not the bokeh one) |
 | **The options window** | On by default, run in the game in one short session; F10, mouse, controller and HDR not confirmed yet ([3.13](#313-in-game-display-options)). `F4RHI_OPTIONS_WINDOW=0` brings the list of rows back |
 | **Reflections on metal** | Off by default. With one ray in four pixels single specks can show while the view turns; without Ray Reconstruction the pass falls back to a coarse form that speckles. The offline tests of the ray passes have not been run since the pass got its present form ([3.7](#37-reflections)) |
 | **Which materials are metal** | Worked out from the material files, with a short list of corrections. Mistakes are possible; materials brought by mods have not been checked ([3.2](#metal-told-apart-from-paint-rust-and-wood-f4rhi_metal)) |
