@@ -1,8 +1,8 @@
 # AMD FSR and Intel XeSS beside NVIDIA DLSS (`F4RHI_UPSCALER`)
 
 The upscaler's place in the frame can be taken by any of three: NVIDIA's DLSS (the default), AMD's FSR or Intel's XeSS.
-Settings > Display > "Upscaler" chooses which; "Upscaler quality" (`F4RHI_DLSS`) names the mode for all of them. Both
-need a restart. Native mode (Direct3D 12) only.
+The setting "Upscaler" chooses which; "DLSS quality" (`F4RHI_DLSS`; called "Upscaler quality" with FSR or XeSS) names the mode for all
+of them. Both are on the page "Performance" of the options window and need a restart. Native mode (Direct3D 12) only.
 
 ## Which card runs what
 

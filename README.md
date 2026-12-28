@@ -9,38 +9,45 @@ This tree is the [f4_decomp](https://github.com/momusdigital/f4_decomp) decompil
 `00cee10bb6d00c76f442f3a86f49d6588ce77835`) with a new renderer back end. The game's Direct3D 11 calls are carried
 out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and on top of that:
 
-- ray-traced sun shadows, lamp shadows, one bounce of indirect light and sun shafts (DXR 1.1 ray queries); metal
-  reflections, which are off by default;
+- ray-traced sun shadows, lamp shadows, one bounce of indirect light and sun shafts (DXR 1.1 ray queries);
+- metal drawn as metal, and ray-traced reflections on it; both are off by default;
 - DLSS Super Resolution with Ray Reconstruction, or AMD FSR or Intel XeSS in its place; NVIDIA Reflex, HDR10 output;
 - GGX highlights in the deferred lights;
 - work against hitches: pooled video memory and acceleration structures, scene work off the main thread, a pipeline
   cache, shorter loads;
 - fixes for running above 60 frames a second and under a render scale (timer, loading screens, Pip-Boy, pause menu,
   VATS, sun glare);
-- our settings as rows in the game's own Settings > Display menu.
+- our settings in a window of their own, opened from the game's Settings > Display or with F10.
 
 ## Versions
 
 | Branch | What it is |
 |---|---|
-| [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | **the current version, this page.** [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
+| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
+| [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | the version before: no metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
 | [`fallout-classic`](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic) | **Fallout Classic**: version 1.2 with a mode that plays Fallout 4 from above, like the first two Fallouts, with fights in turns. An early state with known faults |
 | [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | the first version, kept as it was |
 
-### New in 1.2
+### New in 1.3
 
-- **More even frames.** The slowest frames of the test walk are clearly shorter; the ray scene's work left the main thread.
-- **AMD FSR and Intel XeSS** beside DLSS, for graphics cards of every maker.
-- **Colours as in the original game.** Yellow no longer turns orange in the shade, red no longer goes deep.
-- **Sunbeams in a thin ground fog**, without noise or flicker. One row switches back to the clear air of 1.0.
-- Shadows that blinked no longer do (turrets, large buildings behind the camera), and the main menu fills the screen.
+- **Metal drawn as metal.** Bare steel, copper and brass reflect more strongly, in their own colour. Paint, rust and wood on
+  the same object are told apart from it. Off until you switch it on.
+- **Ray-traced reflections on metal**, without the speck pattern of the earlier attempt. Off until you switch them on. They need
+  Ray Reconstruction, so an NVIDIA RTX card.
+- **A window for our settings**, with six pages and a few words beside every row: what it does and what it costs. It is new and has
+  been tried in one short session of play; there is a switch that brings the old list back.
+- A frame counter for the top left corner. It is off; the window's page "Performance" has the switch.
 
-The [release notes](docs/release/RELEASE_NOTES_1.2.md) have the full list, and every row of the Display menu.
+The [release notes](docs/release/RELEASE_NOTES_1.3.md) have the details, and every row of the window. Version 1.2 brought
+steadier frames, FSR and XeSS, the original's colours and sunbeams in ground fog: see
+[its notes](docs/release/RELEASE_NOTES_1.2.md).
 
 ### How fast it is
 
 One recorded walk of 81 seconds through downtown Boston at noon (Bunker Hill to Goodneighbor), played back three times on
-the same PC: RTX 5090, Ryzen 7 9800X3D, 3840 x 2160, the same game settings, filmed, no frame generation.
+the same PC: RTX 5090, Ryzen 7 9800X3D, 3840 x 2160, the same game settings, filmed, no frame generation. **These are the
+figures of version 1.2.** 1.3 has not been measured on this walk. Metal reflections, when you switch them on, added 0.24 to 0.55 ms a frame
+in the three places that were measured.
 
 | | Original renderer | 1.0 | 1.2 |
 |---|---|---|---|
@@ -65,7 +72,7 @@ will give different figures: see the [system requirements](docs/port/system_requ
 ## About this tree
 
 [`docs/port/CHANGES.md`](docs/port/CHANGES.md) describes every change: what, how and why. The
-[release notes](docs/release/RELEASE_NOTES_1.2.md) are the short form: how to install, the Display rows, known issues, how to
+[release notes](docs/release/RELEASE_NOTES_1.3.md) are the short form: how to install, every setting, known issues, how to
 go back.
 
 **Source only.** There are no game files, no executables, no shader bytecode and no third-party SDK files here. You
@@ -80,7 +87,7 @@ hardware described below are in the code but have not been run on such hardware.
 
 | Part | What |
 |---|---|
-| `rhi\` | the renderer module and its offline tests (new) |
+| `rhi\` | the renderer module and its offline tests (new). `rhi\classic\` is the code of Fallout Classic: it is built in and stays off here |
 | `devtools\` | build, test and shader tools (new) |
 | `docs\` | the write-up and the design documents (new) |
 | `include\f4rhi_*.h` | small headers the game side uses to reach the module (new) |
@@ -151,7 +158,7 @@ Set-ExecutionPolicy -Scope Process Bypass
    powershell -ExecutionPolicy Bypass -File devtools\shaders\build_package.ps1 -Game "<your Fallout 4 folder>" -Work "<a new folder outside this tree>"
    ```
 
-4. **Optional, after installing: the grass file** for the Display row "Grass distance" (without it the grass keeps the
+4. **Optional, after installing: the grass file** for the setting "Grass distance" (without it the grass keeps the
    game's own distance and nothing else changes). Close the game and run, once:
 
    ```powershell
@@ -178,18 +185,35 @@ them is in this repository. Keep a copy of the original `Fallout4.exe`, then cop
 | `f4rhi_shaders.bin` | build step 3, if you made it |
 | `f4rhi_grass.bin` | build step 4 writes it there |
 
-To go back: put the original `Fallout4.exe` back and delete `f4rhi.dll`. Coming from 1.0: "Coming from 1.0" in the
-[release notes](docs/release/RELEASE_NOTES_1.2.md).
+To go back: put the original `Fallout4.exe` back and delete `f4rhi.dll`. If you already play 1.2, only `f4rhi.dll` has to be
+built again: "Coming from 1.2" in the [release notes](docs/release/RELEASE_NOTES_1.3.md), which also say what to do coming from 1.0.
 
 ## Run and settings
 
 Start the game as usual (the launcher or `Fallout4.exe`). Nothing has to be set: the module starts in its play
 configuration (native Direct3D 12, ray-traced shadows and lights, DLSS quality with Ray Reconstruction, HDR where the
-display has it on, Reflex). Ray-traced reflections are off; the Display row "Reflections" switches them on.
+display has it on, Reflex). Metal and its reflections are off; the options window has them on its page "Reflections".
 
-- **Settings > Display** in the game shows our rows, the most noticeable first. Rows marked "(restart)" take effect at the
-  next start. Choices are saved in `f4rhi.ini` beside `f4rhi.dll`; delete the file to return to the defaults.
-- Every setting is also an environment variable of the same name (`F4RHI_DLSS=balanced`), which wins over the file.
+- **Settings > Display** in the game has three rows of ours below the game's own: "DLSS quality", "DLSS frame generation" and
+  "Ray tracing options". The third one reads "Open": change it to either side and our window opens. During play **F10** opens it too.
+- **The options window** stands on the left, so that you see the game on the right. The pause menu goes away and the world stands
+  still while the window is open, and most changes show at once. It has six pages: Ray tracing, Reflections, Lamps, Air and
+  water, Performance, Picture. It is made for mouse, arrow keys and controller. Esc, F10 or B closes it.
+- **This window is new.** It has been tried in one short session of play. F10, the mouse, a controller and the picture on an HDR
+  display have not been confirmed yet. If it does not work for you, start the game from a text file named `start.bat` in the game's
+  folder with these two lines. All our rows are then in Settings > Display again, as in 1.2:
+
+  ```bat
+  set F4RHI_OPTIONS_WINDOW=0
+  start "" Fallout4.exe
+  ```
+
+- Rows marked "restart" take effect at the next start. Choices are saved in `f4rhi.ini` beside `f4rhi.dll`; delete the file to
+  return to the defaults.
+- Settings > Gameplay has five more rows, for Fallout Classic. They do nothing here. Leave "Classic view" on the page "Picture"
+  off as well: that mode needs a shader package of its own and is described on
+  [its branch](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic).
+- Every setting is also an environment variable (`F4RHI_DLSS=balanced`), which wins over the file.
   [`docs/port/release_defaults.md`](docs/port/release_defaults.md) lists the defaults;
   [`docs/port/integration_switches.md`](docs/port/integration_switches.md) and section 4 of
   [`docs/port/CHANGES.md`](docs/port/CHANGES.md) list every switch.

@@ -8,7 +8,7 @@
 # dxc (shader model 6), both the GGX build and the parity build; 3 write ggx_composite_shaders.h, the table
 # "hash of an original shader -> replacement bytecode" (same layout as ggx_shaders.h); 4 build composite_test.exe;
 # 5 run it.
-param([string]$Game = 'C:\FO4 1_10_163_0', [switch]$NoRun)
+param([string]$Game = 'C:\FO4 1_10_163_0', [switch]$NoRun, [string]$Older = '')   # -Older: a folder with an earlier df_composite.hlsl: pixels that are not metal must come out as it draws them
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $lighting = Split-Path -Parent $here
@@ -94,6 +94,6 @@ if ($LASTEXITCODE) { throw "test program build failed ($LASTEXITCODE)" }
 
 # 5. run
 if (-not $NoRun) {
-    & (Join-Path $out 'composite_test.exe') $lighting $bytecode $out
+    if ($Older) { & (Join-Path $out 'composite_test.exe') $lighting $bytecode $out $Older } else { & (Join-Path $out 'composite_test.exe') $lighting $bytecode $out }
     if ($LASTEXITCODE) { throw "composite_test reported failures ($LASTEXITCODE); see $(Join-Path $out 'composite_report.txt')" }
 }
