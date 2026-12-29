@@ -23,7 +23,7 @@ Like the versions before, this is **source only**: no game file, no executable, 
   Reconstruction unfiltered, and the pattern is gone.
 - Every pixel of metal gets a ray in each frame. The row "Metal reflection rays" goes down to one in two or one in four: cheaper, with a
   fine dark grain on bright metal.
-- Needs "Metal surfaces" and Ray Reconstruction, so an NVIDIA RTX card. See [`rt_reflections.md`](../port/rt_reflections.md), section 9.
+- Needs "Metal surfaces". Made for Ray Reconstruction (NVIDIA RTX cards); without it our own denoiser cleans up one ray for 2 x 2 pixels. See [`rt_reflections.md`](../port/rt_reflections.md), section 9.
 
 **The options window** (new, tried in one short session of play)
 
