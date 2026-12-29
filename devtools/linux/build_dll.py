@@ -7,8 +7,8 @@ from common import *
 R = ROOT + '/rhi'; OUT = R + '/out'; FFX = os.environ.get('FFX_SDK', os.path.expanduser('~/src/FidelityFX-SDK')) + '/Kits/FidelityFX'; SDK = os.environ.get('DLSS_SDK', os.path.expanduser('~/src/DLSS-sdk'))
 for d in ('', '/rt', '/dlss', '/cull', '/upscale', '/obj'): os.makedirs(OUT + d, exist_ok=True)
 ps = open(R + '/build.ps1', encoding='utf-8-sig').read(); fwd = lambda s: s.replace('\\', '/'); cmds = []
-for m in re.finditer(r"-T (\w+) -E (\w+) -O3 -Vn (\w+) -Fh \(Join-Path \$(out|dlssOut|upOut) '([^']+)'\) \(Join-Path \$here '([^']+)'\)", ps):
-    prof, entry, var, d, hdr, src = m.groups(); cmds.append(dxc(f'{R}/{fwd(src)}', entry, var, OUT + {'out': '/', 'dlssOut': '/dlss/', 'upOut': '/upscale/'}[d] + hdr, prof))
+for m in re.finditer(r"-T (\w+) -E (\w+) -O3(?: -D(\w+))? -Vn (\w+) -Fh \(Join-Path \$(out|dlssOut|upOut) '([^']+)'\) \(Join-Path \$here '([^']+)'\)", ps):
+    prof, entry, define, var, d, hdr, src = m.groups(); cmds.append(dxc(f'{R}/{fwd(src)}', entry, var, OUT + {'out': '/', 'dlssOut': '/dlss/', 'upOut': '/upscale/'}[d] + hdr, prof, ['-D', define] if define else []))
 for m in re.finditer(r"@\('(rt_\w+\.hlsl)', '(\w+)', '(\w+)', '(\w+\.h)'\)", ps):
     s, e, v, h = m.groups(); cmds.append(dxc(f'{R}/rt/{s}', e, v, f'{OUT}/rt/{h}', 'cs_6_5'))
 for m in re.finditer(r"@\('(cull_\w+\.hlsl)', '(\w+)', '(\w+\.h)', '(\w+)'\)", ps):
@@ -22,8 +22,9 @@ inc = ['/I' + p for p in (SDK + '/include', FFX, ggx, OUT + '/rt', OUT + '/cull'
 if os.path.exists(FFX + '/upscalers/include/ffx_upscale.h'): inc.append('/DF4UP_FSR')
 obj = lambda s: f'{OUT}/obj/{os.path.basename(s)[:-4]}.obj'
 # /EHa, not /EHsc: the module's __try blocks guard plain memory reads, and clang-cl only catches those faults with /EHa (tested:
-# with /EHsc, and with -fasync-exceptions alone, the process dies). -mssse3: hitch/fast_inflate.h uses _mm_maddubs_epi16 unguarded.
-CF = [f for f in CL if f != '/EHsc'] + ['/EHa', '-mssse3']
+# with /EHsc, and with -fasync-exceptions alone, the process dies). -msse4.1: hitch/fast_inflate.h and native/n11_draw.h use
+# such instructions unguarded.
+CF = [f for f in CL if f != '/EHsc'] + ['/EHa', '-msse4.1']
 batch([CF + inc + INC + ['/Fo' + obj(s), '--', s] for s in src], 'C++')
 for d in LIBPATHS:   # "#pragma comment(lib, "Synchronization.lib")": the file's name is in lower case, which matters here
     f = d[9:] + '/synchronization.lib'; link = OUT + '/obj/Synchronization.lib'
