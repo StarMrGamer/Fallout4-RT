@@ -6,6 +6,7 @@
 #include <intrin.h>
 #include <cstring>
 #include "BSTArray.h"
+#include "f4rhi_ids.h"   // F4RHI: the ID lists looked up with less waiting (F4RHI_IDLOOKUP)
 
 // @f4 0x142809130
 namespace f4m_142809130 {
@@ -1028,12 +1029,24 @@ struct IDRange {
   }
 };
 extern IDRange DAT_1467222a8;
+extern F4RHI_IDs::Table DAT_1438c78a8;                      // F4RHI: Get3DForID's map
+extern "C" extern const unsigned int DAT_142e0a930[];       // F4RHI: BSCRC32's table
 namespace BSPreCulledObjects {
 // src: PC_PDB_2019 0x142809ee0
 void AddToCullingGroup(BSCullingGroup &arCullingGroup,
                        BSCullingGroup &arNonShadowCullingGroup) {
   DAT_1467222a0.Lock();
   const IDRange &ids = DAT_1467222a8;
+  if (F4RHI_IDs::On()) {   // F4RHI: the same objects in the same order
+    F4RHI_IDs::ForEach<NiAVObject>(
+        ids.begin().ptr, ids.count.size, DAT_14672228a, DAT_1438c78a8, DAT_142e0a930,
+        [&](unsigned id, NiAVObject *object) {
+          if (object && !(object->flagBytes[0] & 1)) {
+            FUN_141cccc30(object->visible() ? &arCullingGroup : &arNonShadowCullingGroup, object, object->worldBound, 0);
+            FUN_14280a690(id);
+          }
+        });
+  } else
   for (auto &&it = ids.begin(), &&end = ids.end(); it != end; ++it) {
     unsigned id = *it;
     unsigned group = id >> 24;
