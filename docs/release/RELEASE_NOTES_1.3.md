@@ -198,7 +198,7 @@ on an RTX 5090, where a whole frame takes 7 to 8 ms.
 | Row | Default | |
 |---|---|---|
 | Metal surfaces (restart) | **Off** | new in 1.3: bare metal is drawn as metal |
-| Reflections (restart) | **Off** | Off / On / Lite / Metal. Metal is new in 1.3 and the one to use; it needs "Metal surfaces" and Ray Reconstruction |
+| Reflections (restart) | **Off** | Off / On / Lite / Metal. Metal is new in 1.3 and the one to use; it needs "Metal surfaces" |
 | - Metal reflection rays | Every pixel | Every pixel / 1 in 2 / 1 in 4 |
 
 ### Lamps
@@ -280,7 +280,7 @@ New in 1.3:
 - **Metal is worked out, not known.** A material can be taken for metal that is not, or the other way round. Materials that mods bring are
   judged by the same rules; no mod has been checked for it.
 - **Metal reflections with fewer rays** ("1 in 2", "1 in 4") leave a fine dark grain on bright metal. "Every pixel" does not.
-- **Metal reflections without Ray Reconstruction** fall back to a coarse form that speckles. Leave them off on a card without it.
+- **Metal reflections without Ray Reconstruction** are cleaned up by our own denoiser. Measured on one card (RX 7800 XT) only.
 - The choices "On" and "Lite" of Reflections are the old attempts: On was never run in the game, Lite leaves specks on dark metal.
 - The offline tests of the ray passes have not been run again since the metal reflections got their present form.
 
