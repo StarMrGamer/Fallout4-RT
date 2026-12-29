@@ -120,6 +120,7 @@ static Img RHalf(bool useRestir, const RView& rv = RView()) { return Crop(ReadBa
 static Img RRef(const Camera& cam, Opt o, const RView& rvIn = RView(), UINT spp = 32, int frames = 64)
 {
     RView rv = rvIn; rv.jitter[0] = rv.jitter[1] = 0; o.denoise = false; o.giSpp = spp; o.flags = (o.flags | rtp::FLAG_ALL_LIGHTS) & ~rtp::FLAG_FEEDBACK; Img sum; frameIndex = 1000;
+    while (o.giSpp > 8) { o.giSpp /= 2; frames *= 2; }   // the same rays in shorter jobs: 32 a pixel in the heavy scene ran past amdgpu's 2 s limit at 4K and lost the device
     for (int i = 0; i < frames; ++i) { RFrame(cam, cam, o, false, rv); Accumulate(sum, RHalf(false, rv)); } Scale(sum, 1.0f / frames); return sum;
 }
 // `frames` frames of a still view from no history; the picture after the last

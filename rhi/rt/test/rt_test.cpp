@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+static const wchar_t* TestAdapter() { static wchar_t w[64]; const char* e = getenv("RT_ADAPTER"); if (!e || !*e) return L"NVIDIA"; size_t i = 0; for (; e[i] && i < 63; ++i) w[i] = (unsigned char)e[i]; w[i] = 0; return w; }   // RT_ADAPTER=Radeon: another card by part of its name
 #include "../rt_passes.h"
 #include "../rt_nrd.h"
 #include "../rt_thin.h"
@@ -812,7 +813,7 @@ static int NrdCompare(const Camera& cam, const std::string& out)
 #include "bounce_test.inl"   // the radiance cache: every bounce, on screen or not (BounceInit, BounceTests, BounceTiming)
 
 int main(int argc, char** argv)
-{
+{ setvbuf(stdout, nullptr, _IONBF, 0);
     std::string out = ".local\\rt_test"; bool timeOnly = false, nrdOnly = false, scaleOnly = false, combinedOnly = false, transmitOnly = false, contactOnly = false; UINT sw = 0, sh = 0, iw = 0, ih = 0;
     for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-nrd")) nrdOnly = true; else if (!strcmp(argv[i], "-scale")) scaleOnly = true; else if (!strcmp(argv[i], "-combined")) combinedOnly = true; else if (!strcmp(argv[i], "-jitter")) jitterWanted = true; else if (!strcmp(argv[i], "-transmit")) transmitOnly = true; else if (!strcmp(argv[i], "-contact")) contactOnly = true;
         else if (!strcmp(argv[i], "-flags") && i + 1 < argc) gExtraFlags = (UINT)strtoul(argv[++i], nullptr, 0); else if (!strcmp(argv[i], "-skipflat")) passes.settings.atrousSkipFlat = true; else if (!strcmp(argv[i], "-bump") && i + 1 < argc) gBump = (float)atof(argv[++i]);
@@ -824,7 +825,7 @@ int main(int argc, char** argv)
     CreateDirectoryA(".local", nullptr); CreateDirectoryA(out.c_str(), nullptr); out += "\\";    setvbuf(stdout, nullptr, _IONBF, 0);
     {   // the adapter whose name contains "NVIDIA"
         ComPtr<IDXGIFactory6> factory; Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "DXGI factory"); ComPtr<IDXGIAdapter1> adapter, pick;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : L"NVIDIA")) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }   // (RT_WARP=1: the software adapter, for when the graphics card is taken; small sizes only)
+        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : TestAdapter())) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }   // (RT_WARP=1: the software adapter, for when the graphics card is taken; small sizes only)
         if (!pick) { printf("FAILED: no adapter named NVIDIA\n"); return 2; }
         Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device");
         D3D12_FEATURE_DATA_D3D12_OPTIONS5 o5 = {}; dev->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &o5, sizeof o5);

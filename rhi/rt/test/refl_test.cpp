@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+static const wchar_t* TestAdapter() { static wchar_t w[64]; const char* e = getenv("RT_ADAPTER"); if (!e || !*e) return L"NVIDIA"; size_t i = 0; for (; e[i] && i < 63; ++i) w[i] = (unsigned char)e[i]; w[i] = 0; return w; }   // RT_ADAPTER=Radeon: another card by part of its name
 #include "../rt_reflect.h"
 #include "refl_test_gbuffer_cs.h"
 #include "refl_test_gmaterial_cs.h"
@@ -452,13 +453,13 @@ static double PrintTimes(const char* what, rtp::Reflections& R)
 }
 
 int main(int argc, char** argv)
-{
+{ setvbuf(stdout, nullptr, _IONBF, 0);
     std::string out = ".local\\refl_test"; bool timeOnly = false, warp = false, liteOnly = false;   // -warp: the software adapter (no graphics card touched; correctness only, its times mean nothing)
     for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-warp")) warp = true; else if (!strcmp(argv[i], "-lite")) liteOnly = true;   /* -lite: check 11 alone */ else if (!strcmp(argv[i], "-size") && i + 2 < argc) { W = (UINT)atoi(argv[i + 1]); H = (UINT)atoi(argv[i + 2]); i += 2; } else out = argv[i]; }
     CreateDirectoryA(".local", nullptr); CreateDirectoryA(out.c_str(), nullptr); out += "\\"; setvbuf(stdout, nullptr, _IONBF, 0);
     {   // the adapter whose name contains "NVIDIA"
         ComPtr<IDXGIFactory6> factory; Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "DXGI factory"); ComPtr<IDXGIAdapter1> adapter, pick;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, warp ? L"Microsoft Basic Render" : L"NVIDIA")) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
+        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, warp ? L"Microsoft Basic Render" : TestAdapter())) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
         if (!pick) { printf("FAILED: no adapter named %s\n", warp ? "Microsoft Basic Render Driver" : "NVIDIA"); return 2; }
         Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device");
         D3D12_FEATURE_DATA_D3D12_OPTIONS5 o5 = {}; dev->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &o5, sizeof o5);

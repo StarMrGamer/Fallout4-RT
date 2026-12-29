@@ -73,7 +73,7 @@ inline Light LightBoxRecord(const float* centre, const float* half, const float*
 }
 // The light grid LocalLights() in rt_common.hlsli reads: which lights reach each cell of a box around them. Writes
 // gridMin, gridInvCell, gridDim into c and the buffer's contents (cells + 1 offsets, then light indices) into out.
-// Lights further than ange from centre are left out of the grid (they light nothing). An empty out and
+// Lights further than range from centre are left out of the grid (they light nothing). An empty out and
 // gridDim 0 when there are no lights.
 // orderAbove: cells that list more lights than this have their list put in order of what each light can give the cell at
 // most, strongest first (Lights() looks at the head of such a list light by light and samples the rest); 0: no ordering.

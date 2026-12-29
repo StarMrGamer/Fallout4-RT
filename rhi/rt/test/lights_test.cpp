@@ -498,7 +498,7 @@ static void PipboyCheck(const Camera& cam, const std::string& out)
     objects[iPlayer].on = false; SetLamps(RoomLamps(20, false)); passes.ResetHistory(); LFrame(cam, cam, LOpt()); albedoImg = RB(gAlbedo.Get());
 }
 int main(int argc, char** argv)
-{
+{ setvbuf(stdout, nullptr, _IONBF, 0);
     std::string out = ".local\\lights_test"; bool timeOnly = false, pipOnly = false;   // -pipboy: check 23 alone (with RT_WARP=1 and a small -size it runs on the software adapter)
     W = 2560; H = 1440;   // the default: 3840 x 2160 at DLSS quality (rt_test.cpp's own default is the full 3840 x 2160)
     for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-pipboy")) pipOnly = true; else if (!strcmp(argv[i], "-size") && i + 2 < argc) { W = (UINT)atoi(argv[i + 1]); H = (UINT)atoi(argv[i + 2]); i += 2; }
@@ -507,7 +507,7 @@ int main(int argc, char** argv)
     CreateDirectoryA(".local", nullptr); CreateDirectoryA(out.c_str(), nullptr); out += "\\"; setvbuf(stdout, nullptr, _IONBF, 0);
     {
         ComPtr<IDXGIFactory6> factory; Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "DXGI factory"); ComPtr<IDXGIAdapter1> adapter, pick;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : L"NVIDIA")) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
+        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : TestAdapter())) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
         if (!pick) { printf("FAILED: no adapter named NVIDIA\n"); return 2; }
         Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device");
         D3D12_COMMAND_QUEUE_DESC q = {}; Check(dev->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "queue");

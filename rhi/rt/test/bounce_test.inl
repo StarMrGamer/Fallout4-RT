@@ -10,7 +10,7 @@
 #include "../rt_cache.h"
 #include "bounce_test_pathref_cs.h"
 
-static rtp::RadianceCache cache; static bool cacheOn = false; static UINT pathBounces = 0, pathSeed = 0, pathCount = 32;
+static rtp::RadianceCache cache; static bool cacheOn = false; static UINT pathBounces = 0, pathSeed = 0, pathCount = 8;
 static ComPtr<ID3D12PipelineState> psoPathRef; static ComPtr<ID3D12Resource> gPath;
 static const float kCacheOrigin[3] = { 1234.5f, -777.25f, 333.0f };   // (the test's scene space is the world; any fixed offset must do)
 
@@ -71,7 +71,7 @@ static Img BStill(const Camera& cam, const Opt& o, bool useRestir, int frames) {
 // the path-traced reference: `bounces` reflections at most, 32 paths x `dispatches` a pixel
 static Img PathRef(const Camera& cam, Opt o, UINT bounces, int dispatches = 8)
 {
-    const bool was = cacheOn; cacheOn = false; o.denoise = false; o.flags &= ~rtp::FLAG_FEEDBACK; Img sum;
+    const bool was = cacheOn; cacheOn = false; o.denoise = false; o.flags &= ~rtp::FLAG_FEEDBACK; Img sum; dispatches *= 4;   // (four dispatches of 8 paths for each of 32: short enough for amdgpu's 2 s limit)
     for (int i = 0; i < dispatches; ++i) { pathBounces = bounces; RFrame(cam, cam, o, false); pathBounces = 0; Accumulate(sum, ReadBack(gPath.Get())); }
     Scale(sum, 1.0f / dispatches); cacheOn = was; return sum;
 }
