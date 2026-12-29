@@ -2,7 +2,7 @@
 
 | Branch | What it is |
 |---|---|
-| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page. Lasted updated 1845 PST.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
+| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page. Lasted updated 1845 PST 12/28/2026.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
 | [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | the version before: no metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
 | [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | the first version, kept as it was |
 
