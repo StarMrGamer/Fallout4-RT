@@ -968,13 +968,24 @@ inline void STDMETHODCALLTYPE Context::ResolveSubresource(ID3D11Resource* dstR, 
 // =====================================================================================================================
 // maps
 // =====================================================================================================================
+// Called with the bytes of a constant buffer of g_cbHookBytes bytes when the game has filled it (N11_SetConstantsHook): the
+// module changes values there on their way to the shaders. The upload memory itself is write-combined, and on a card with a
+// resizable BAR it is the card's own (every read crosses the bus: 0.45 ms a frame at Faneuil Hall, RX 7800 XT), so the game
+// is given ordinary memory to fill (one buffer at a time), the hook works there, and Unmap copies the result once.
+inline void (*g_cbHook)(void* data) = nullptr; inline UINT g_cbHookBytes = 0;
+struct HookedMap { const void* owner = nullptr; alignas(64) unsigned char data[1024]; };
+inline thread_local HookedMap g_hookedMap;
+inline bool IsHooked(const Buffer* b) { return g_cbHook && b->desc.ByteWidth == g_cbHookBytes && b->kind == Buffer::kRenamed && (b->desc.BindFlags & D3D11_BIND_CONSTANT_BUFFER); }
 inline HRESULT STDMETHODCALLTYPE Context::Map(ID3D11Resource* r, UINT sub, D3D11_MAP type, UINT flags, D3D11_MAPPED_SUBRESOURCE* out)
 {
     ResourceCore* core = CoreOf(r); if (!core) return E_INVALIDARG; CheckAlive(dev, "start of a map");
     D3D11_MAPPED_SUBRESOURCE m = {};
     if (core->dim == D3D11_RESOURCE_DIMENSION_BUFFER) {
         Buffer* b = static_cast<Buffer*>(static_cast<ID3D11Buffer*>(r)); m.RowPitch = m.DepthPitch = b->desc.ByteWidth;
-        if (b->kind == Buffer::kRenamed) m.pData = type == D3D11_MAP_WRITE_DISCARD ? Rename(b) : ChunkOf(b).cpu;
+        if (b->kind == Buffer::kRenamed) {
+            m.pData = type == D3D11_MAP_WRITE_DISCARD ? Rename(b) : ChunkOf(b).cpu;
+            if (type == D3D11_MAP_WRITE_DISCARD && m.pData && IsHooked(b) && b->desc.ByteWidth <= sizeof g_hookedMap.data && (!g_hookedMap.owner || g_hookedMap.owner == b)) { g_hookedMap.owner = b; m.pData = g_hookedMap.data; }
+        }
         else if (b->kind == Buffer::kStaging) {
             if (!StagingReady(core, flags)) return DXGI_ERROR_WAS_STILL_DRAWING;
             m.pData = core->stagingCpu;
@@ -996,15 +1007,13 @@ inline HRESULT STDMETHODCALLTYPE Context::Map(ID3D11Resource* r, UINT sub, D3D11
     }
     if (out) *out = m; return m.pData ? S_OK : E_OUTOFMEMORY;
 }
-// Called with the bytes of a constant buffer of g_cbHookBytes bytes when the game has filled it (N11_SetConstantsHook): the
-// module changes values there on their way to the shaders. The memory is write-combined: read little of it.
-inline void (*g_cbHook)(void* data) = nullptr; inline UINT g_cbHookBytes = 0;
 inline void STDMETHODCALLTYPE Context::Unmap(ID3D11Resource* r, UINT sub)
 {
     CheckAlive(dev, "start of an unmap"); ResourceCore* core = CoreOf(r); if (!core) return;
     if (core->dim == D3D11_RESOURCE_DIMENSION_BUFFER) {
         Buffer* b = static_cast<Buffer*>(static_cast<ID3D11Buffer*>(r));
-        if (b->desc.ByteWidth == g_cbHookBytes && g_cbHook && b->kind == Buffer::kRenamed && (b->desc.BindFlags & D3D11_BIND_CONSTANT_BUFFER)) g_cbHook(ChunkOf(b).cpu);
+        if (g_hookedMap.owner == b) { g_hookedMap.owner = nullptr; if (IsHooked(b)) g_cbHook(g_hookedMap.data); memcpy(ChunkOf(b).cpu, g_hookedMap.data, b->desc.ByteWidth); }
+        else if (IsHooked(b)) g_cbHook(ChunkOf(b).cpu);
         if (b->shadow.empty() || FAILED(Open())) return;
         hitch::Scope hs(hitch::kBufWrite, 1, b->desc.ByteWidth);
         Chunk c = dev->upload.Alloc(b->desc.ByteWidth); if (!c) return; memcpy(c.cpu, b->shadow.data(), b->desc.ByteWidth);

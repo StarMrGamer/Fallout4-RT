@@ -4023,6 +4023,7 @@ static DWORD WINAPI Run(void*)
     for (;;) {
         Sleep(1); const int asked = ask.exchange(0);
         if (asked == 1) { exeIn.clear(); dllIn.clear(); dllSelf.clear(); viaDll.clear(); leaf.clear(); leafAt.clear(); total = 0; for (auto& bs : sets) for (auto& r : bs.n) r = {}; }
+        if (g_raw && !label[0] && !asked) continue;   // raw samples only between "profile NAME N" and its end: while the game loads, the thread can be stopped holding the loader's lock, which the unwinder takes too (Wine: both wait for ever)
         if (!Sample(frames, n)) continue; ++total; if (g_raw) RawSample(frames, n); if (second) second();
         if (!sets.empty()) {
             const uintptr_t l = frames[0]; const int where = l >= exeLo && l < exeHi ? 0 : l >= dllLo && l < dllHi ? 1 : (l >= ntLo && l < ntHi) || (l >= w32Lo && l < w32Hi) || (l >= kbLo && l < kbHi) ? 3 : 2;
