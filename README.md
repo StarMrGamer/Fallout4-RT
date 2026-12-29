@@ -1,5 +1,12 @@
-# Fallout 4 (PC 1.10.163) on Direct3D 12 with ray tracing
+## Versions
 
+| Branch | What it is |
+|---|---|
+| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page. Lasted updated 1845 PST.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
+| [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | the version before: no metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
+| [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | the first version, kept as it was |
+
+# Fallout 4 (PC 1.10.163) on Direct3D 12 with ray tracing
 [![Fallout 4: original vs ray traced, side by side](https://img.youtube.com/vi/2eub1NyrI6o/maxresdefault.jpg)](https://www.youtube.com/watch?v=2eub1NyrI6o)
 
 
@@ -18,14 +25,6 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
 - fixes for running above 60 frames a second and under a render scale (timer, loading screens, Pip-Boy, pause menu,
   VATS, sun glare);
 - our settings in a window of their own, opened from the game's Settings > Display or with F10.
-
-## Versions
-
-| Branch | What it is |
-|---|---|
-| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
-| [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | the version before: no metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
-| [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | the first version, kept as it was |
 
 ### New in 1.3
 
