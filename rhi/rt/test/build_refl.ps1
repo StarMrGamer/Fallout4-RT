@@ -3,7 +3,7 @@
 # folder so that the reflection pass and the other passes can be changed without touching each other's test.
 # -Run also runs the test from the repository root at 1920 x 1080 (pictures go to .local\refl_test\), then its timing
 # part at 3840 x 2160 (refl_test.exe [folder] [-size W H] [-time]).
-param([switch]$Run)
+param([switch]$Run, [string]$Fsr = 'C:\F4Toolchain\fsr\sdk\Kits\FidelityFX')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $rt = Split-Path -Parent $here
@@ -24,6 +24,8 @@ $shaders = @(
     @('rt_reflect.hlsl', 'atrous', 'kRtReflAtrousCs', 'rt_refl_atrous_cs.h'),
     @('rt_reflect.hlsl', 'resolve', 'kRtReflResolveCs', 'rt_refl_resolve_cs.h'),
     @('rt_reflect.hlsl', 'water', 'kRtReflWaterCs', 'rt_refl_water_cs.h'),
+    @('rt_rayregen.hlsl', 'rayregen_geometry', 'kRtRayregenGeometryCs', 'rt_rayregen_geometry_cs.h'),
+    @('rt_rayregen.hlsl', 'rayregen_signal', 'kRtRayregenSignalCs', 'rt_rayregen_signal_cs.h'),
     @('test\refl_test.hlsl', 'gbuffer', 'kReflTestGbufferCs', 'refl_test_gbuffer_cs.h'),
     @('test\refl_test.hlsl', 'gmaterial', 'kReflTestGmaterialCs', 'refl_test_gmaterial_cs.h'),
     @('test\refl_test.hlsl', 'composite', 'kReflTestCompositeCs', 'refl_test_composite_cs.h'),
@@ -44,8 +46,10 @@ foreach ($s in @(@('rt_prep.hlsl', 'main', 'kRtPrepCs', 'rt_prep_cs.h'), @('rt_s
     if ($LASTEXITCODE) { throw "dxc failed on $($s[0]) $($s[1]) ($LASTEXITCODE)" }
 }
 
+# AMD's Ray Regeneration in place of the pass's own filter: RT_RAYREGEN=1 when the test runs
+$ray = ''; if (Test-Path (Join-Path $Fsr 'denoisers\include\ffx_denoiser.h')) { $ray = ' /DF4RHI_RAYREGEN /I"' + $Fsr + '"'; foreach ($n in 'loader', 'denoiser') { Copy-Item (Join-Path $Fsr "signedbin\amd_fidelityfx_${n}_dx12.dll") $out -Force } }
 $vars = '"' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" >nul'
-$cl = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS /I"' + $out + '" "' + $here + '\refl_test.cpp" "' + $rt + '\rt_reflect.cpp" "' + $rt + '\rt_passes.cpp" "' + $rt + '\rt_nrd.cpp" /Fo"' + $out + '\\" /Fe"' + $out +
+$cl = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS' + $ray + ' /I"' + $out + '" "' + $here + '\refl_test.cpp" "' + $rt + '\rt_reflect.cpp" "' + $rt + '\rt_rayregen.cpp" "' + $rt + '\rt_passes.cpp" "' + $rt + '\rt_nrd.cpp" /Fo"' + $out + '\\" /Fe"' + $out +
       '\refl_test.exe" /link /DEBUG:NONE d3d12.lib dxgi.lib'
 cmd /c $cl
 if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE)" }

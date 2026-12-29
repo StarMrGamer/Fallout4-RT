@@ -50,7 +50,7 @@
 //                            own cube-map term starts; 0.7 traces only polished surfaces) [0.4]
 //   F4RHI_RTREFLECT_RES      2: one ray for 2 x 2 rendered pixels (default); 1: one a pixel; 4: one for 4 x 4 [4]
 //   F4RHI_RTREFLECT_REUSE    0: hits are never taken from last frame's picture (every hit is lit by the pass)
-//   F4RHI_RTREFLECT_DENOISE  0: the raw trace
+//   F4RHI_RTREFLECT_DENOISE  0: the raw trace; rayregen: AMD's FSR Ray Regeneration where it runs (rt_rayregen.h); F4RHI_RAYREGEN_STABILITY 0..1 (default 0)
 //   F4RHI_RTREFLECT_ENVONLY  1: only surfaces the game gives a cube map are traced (closest to the game's own look) [1]
 //   F4RHI_RTREFLECT_ENVGAIN  how much the game's own cube-map weight counts in the traced term's weight (default 1; 0: Fresnel alone)
 //                            [with GGX lighting 0, and the weight is GGX's x min(the material's cube-map scale, 1), which is how the GGX
@@ -67,10 +67,12 @@
 //                            picture, red lit by the pass, cyan sky from the picture, blue ambient); 3 lobe width;
 //                            4 hit distance; 5 history length; 6 the raw trace. All are ADDED to the picture's specular light.
 #include "rt_reflect.h"
+#include "rt_rayregen.h"
 struct RtReflect {
     bool read = false, failed = false, reuse = true, keepCube = false, colorFailed = false, denoiseAsked = true, lite = false, rrRaw = true, water = false, metal = false; float jitterScale = 1; UINT ratio = 2, rawRatio = 2;
     bool madeRaw = false; UINT madeRatio = 0; UINT64 hitAt = 0;   // what the pass was made for (Init); the frame + 1 its hit distances are of
     std::vector<float> waterTris; UINT waterNow = 0; UINT64 waterAt = 0; long waterFrames = 0, waterDrawn = 0; ComPtr<ID3D11PixelShader> psWater; ComPtr<ID3D11BlendState> mix;   // F4RHI_RTREFLECT_WATER
+    rtp::RayRegen ray; bool rayTried = false, rayRan = false; const rtp::ReflectFrame* rayFrame = nullptr; bool rayReset = false;   // F4RHI_RTREFLECT_DENOISE=rayregen
     rtp::Reflections pass; UINT width = 0, height = 0, inWidth = 0, inHeight = 0;
     ComPtr<ID3D11Texture2D> mat11, env11, color11, out11, alb11; ComPtr<ID3D12Resource> mat12, env12, color12, out12, alb12;
     ComPtr<ID3D11ShaderResourceView> outSrv; ComPtr<ID3D11PixelShader> psAdd, psFade; ComPtr<ID3D11BlendState> add, fade;
@@ -197,6 +199,31 @@ static bool ReflectInputs11(const game::RendererData* rd, const UINT* rtIds)
     return true;
 }
 
+// F4RHI_RTREFLECT_DENOISE=rayregen (looked at every frame, so the console list can compare): AMD's Ray Regeneration denoises this frame
+// if it runs here. Not for the lite profile: its share of rays that met something is only gathered by the pass's own filter.
+static void ReflectRayRegen(const rtp::ReflectFrame& f, bool reset)
+{
+    rtp::Reflections& p = rfl.pass; const bool ran = rfl.rayRan; rfl.rayRan = false; p.external = nullptr;
+    if (!p.settings.denoise || !EnvIs("F4RHI_RTREFLECT_DENOISE", "rayregen")) return;
+    if (!rfl.rayTried) {
+        rfl.rayTried = true;
+        if (p.settings.missKeep) Log("rt reflections: Ray Regeneration does not go with the lite profile (F4RHI_RTREFLECT=lite); the pass's own filter stays on");
+        else if (!rfl.ray.Init(rt.device.Get(), [](const char* line) { Log("%s", line); })) Log("rt reflections: no Ray Regeneration (%s); the pass's own filter stays on", rfl.ray.Error());
+        else {
+            char e[16]; if (GetEnvironmentVariableA("F4RHI_RAYREGEN_STABILITY", e, sizeof e)) { const float k = (float)atof(e); if (k >= 0 && k <= 1) rfl.ray.stability = k; }
+            Log("rt reflections: AMD's FSR Ray Regeneration denoises them (stability %.2f)", rfl.ray.stability);
+        }
+    }
+    if (p.settings.missKeep || !rfl.ray.Ready()) return;
+    const UINT ratio = rfl.ratio, w = ((UINT)RenderW() + ratio - 1) / ratio, h = ((UINT)RenderH() + ratio - 1) / ratio;
+    if (!rfl.ray.Fits(w, h)) WaitForD3D12(dv.lastSubmitted);   // its textures are made again for the new size
+    rfl.rayFrame = &f; rfl.rayReset = reset || !ran;
+    p.external = [](ID3D12GraphicsCommandList4* l, const rtp::ReflectSignal& s) {
+        rfl.rayRan = rfl.ray.Denoise(l, rfl.pass, *rfl.rayFrame, s, rfl.rayReset);
+        if (!rfl.rayRan && !rfl.ray.Ready()) Log("rt reflections: Ray Regeneration stopped (%s); the pass's own filter from here on", rfl.ray.Error());
+        return rfl.rayRan; };
+}
+
 // Direct3D 12, on the passes' list after their own work: the trace, its filter, and the copy the Direct3D 11 side reads.
 // frame: what the other passes got, its constants' jitter and prevJitter included (pixels of the rendered rectangle,
 // y down: RtNextRun measures them from the game's two matrices). reset: the passes' history could not be continued (first frame, or the scene's origin jumped).
@@ -251,6 +278,7 @@ static bool ReflectRun12(const rtp::Frame& frame, bool reset)
     const D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     ID3D12Resource* in[4] = { rfl.mat12.Get(), rfl.env12.Get(), f.prevColor, f.albedo };
     for (ID3D12Resource* r : in) if (r) Transition(r, D3D12_RESOURCE_STATE_COMMON, kRead);
+    ReflectRayRegen(f, reset || rfl.ranAt != g_presentIndex);
     rfl.pass.Run(rt.list.Get(), f);
     for (ID3D12Resource* r : in) if (r) Transition(r, kRead, D3D12_RESOURCE_STATE_COMMON);
     Transition(rfl.pass.Result(), kRead, D3D12_RESOURCE_STATE_COPY_SOURCE); Transition(rfl.out12.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);

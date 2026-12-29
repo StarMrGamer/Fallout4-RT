@@ -136,7 +136,8 @@ Coverage rises from 0 to 1 over 0.1 of gloss above the threshold, so the hand-ov
 | `F4RHI_RTREFLECT_MAXDIST` | 0 (lite 8192) | surfaces further from the camera are left to the game (0: no limit) |
 | `F4RHI_RTREFLECT_RRRAW` | 1 (lite 0) | under Ray Reconstruction: 1 the raw trace is handed over, 0 the pass's own filter stays on |
 | `F4RHI_RTREFLECT_REUSE` | 1 | 0: no hit takes last frame's picture (every hit lit by the pass) |
-| `F4RHI_RTREFLECT_DENOISE` | 1 | 0: the raw trace |
+| `F4RHI_RTREFLECT_DENOISE` | 1 | 0: the raw trace; `rayregen`: AMD's FSR Ray Regeneration where it runs (`amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_denoiser_dx12.dll` from AMD's SDK beside the executable), the pass's own filter elsewhere and with `=lite` |
+| `F4RHI_RAYREGEN_STABILITY` | 0 | 0 to 1, AMD's "stability bias" (its own default is 1: steadier, but softer on smooth surfaces) |
 | `F4RHI_RTREFLECT_ENVONLY` | 0 | 1: only surfaces with a cube map are traced |
 | `F4RHI_RTREFLECT_ENVGAIN` | 1 | how much the game's cube weight counts in the traced weight (0: Fresnel alone) |
 | `F4RHI_RTREFLECT_MODEL` | follows `F4RHI_GGX` | 0 / 1: weight for the game's lighting / for GGX |

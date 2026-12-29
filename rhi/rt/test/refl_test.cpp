@@ -23,6 +23,7 @@
 #include <cstdarg>
 #include <cstring>
 #include "../rt_reflect.h"
+#include "../rt_rayregen.h"
 #include "refl_test_gbuffer_cs.h"
 #include "refl_test_gmaterial_cs.h"
 #include "refl_test_composite_cs.h"
@@ -342,6 +343,15 @@ static void Gbuffer(rtp::Reflections& R, const rtp::ReflectFrame& rf)
     timing = wasTiming;
     for (ID3D12Resource* r : g) Transition(r, kWrite, kRead); Transition(gMaterial.Get(), kWrite, kRead);
 }
+// RT_RAYREGEN=1: AMD's Ray Regeneration (rt_rayregen.h) in place of the pass's own filter at half resolution, through the same checks.
+static rtp::RayRegen ray; static bool rayFresh = true; static UINT rayFrames = 0;
+static void RayRegenFor(rtp::Reflections& R, const rtp::ReflectFrame& rf)
+{
+    static const bool asked = getenv("RT_RAYREGEN") != nullptr; if (!asked || &R != &refl) return;
+    static bool tried = false; if (!tried) { tried = true; if (!ray.Init(dev.Get(), [](const char* s) { printf("      %s\n", s); })) printf("no Ray Regeneration: %s\n", ray.Error()); }
+    static const rtp::ReflectFrame* now; now = &rf;
+    R.external = [](ID3D12GraphicsCommandList4* l, const rtp::ReflectSignal& s) { const bool ok = ray.Denoise(l, refl, *now, s, rayFresh); if (ok) { rayFresh = false; ++rayFrames; } return ok; };
+}
 // One frame: the scene, the G-buffer, the pass, the lit picture (which is the next frame's "last frame").
 static void Frame(rtp::Reflections& R, const Camera& cam, const Camera& prev, const Opt& o)
 {
@@ -350,6 +360,7 @@ static void Frame(rtp::Reflections& R, const Camera& cam, const Camera& prev, co
     Gbuffer(R, MakeFrame(cam, prev, truth));
     const rtp::ReflectFrame rf = MakeFrame(cam, prev, o);
     if (timing && queryCount == 0) { list->EndQuery(queryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, queryCount++); queryNames.clear(); }
+    RayRegenFor(R, rf);
     R.Run(list.Get(), rf);
     bool wasTiming = timing; timing = false;
     { ID3D12Resource* in[6] = { nullptr, nullptr, R.Result() }; ID3D12Resource* out[3] = { gColor[colorAt].Get() };
@@ -432,7 +443,7 @@ static Img Settle(rtp::Reflections& R, const Camera& cam, const Opt& o, int n, b
     for (int i = 0; i < n; ++i) { if (jitter) { GameJitter(now, frameIndex); now.Update(); } Frame(R, now, prev, o); prev = now; }
     return ReadBack(R.Result());
 }
-static void Fresh(rtp::Reflections& R) { R.ResetHistory(); colorValid = false; }
+static void Fresh(rtp::Reflections& R) { R.ResetHistory(); if (&R == &refl) rayFresh = true; colorValid = false; }
 // GPU time per pass over n frames (after 12 to warm up)
 static void Time(rtp::Reflections& R, const Camera& cam, const Opt& o, int n)
 {
@@ -881,6 +892,7 @@ int main(int argc, char** argv)
     waterChecks();
     groundChecks();
 
+    if (rayFrames) printf("\nRay Regeneration denoised %u frames\n", rayFrames);
     printf("\n%s (%d failed). Pictures in %s\n", failures ? "FAILED" : "all checks passed", failures, out.c_str());
     return failures ? 1 : 0;
 }
