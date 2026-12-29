@@ -336,7 +336,26 @@ struct Context final : ID3D11DeviceContext {
 
     // ---- bindings ----------------------------------------------------------------------------------------------------------
     void SetCbs(Stage s, UINT start, UINT n, ID3D11Buffer* const* b) { for (UINT i = 0; i < n && start + i < kCbSlots; ++i) { Buffer* v = b ? static_cast<Buffer*>(b[i]) : nullptr; if (stage[s].cb[start + i] != v) Assign(stage[s].cb[start + i], v); } }   // a draw compares addresses: nothing to mark
-    void SetSrvs(Stage s, UINT start, UINT n, ID3D11ShaderResourceView* const* v) { for (UINT i = 0; i < n && start + i < kSrvSlots; ++i) { auto* x = v ? static_cast<ShaderResourceView*>(v[i]) : nullptr; if (x && s != kCS && HazardWithOutputs(x)) x = nullptr;   /* Direct3D 11 binds nothing when the resource is a bound output */ if (stage[s].srv[start + i] != x) { Assign(stage[s].srv[start + i], x); stage[s].dirtySrv = true; } } }
+    // Stand-ins (N11_StandIns): while set, a view named `was` is taken as `now` wherever it is bound or cleared, and what is bound already is exchanged. For a stretch of
+    // the frame in which the game's own calls must meet another texture than the one they name (F4RHI_DLSS_HDR: its two 11-bit colour targets, 16 bits deep). Views only:
+    // copies between resources are as they are named.
+    struct StandIn { IUnknown *was, *now; } standIn[8] = {}; UINT standIns = 0;
+    template <class V> V* Stand(V* v) const { if (standIns && v) for (UINT i = 0; i < standIns; ++i) if (static_cast<IUnknown*>(v) == standIn[i].was) return static_cast<V*>(standIn[i].now); return v; }
+    void StandExchange(bool back)   // the bound views: each `was` for its `now`, or the other way round
+    {
+        const auto to = [&](IUnknown* v) -> IUnknown* { if (v) for (UINT i = 0; i < standIns; ++i) if (v == (back ? standIn[i].now : standIn[i].was)) return back ? standIn[i].was : standIn[i].now; return nullptr; };
+        for (auto& st : stage) for (auto& x : st.srv) if (IUnknown* n = to(x)) { Assign(x, static_cast<ShaderResourceView*>(n)); st.dirtySrv = true; }
+        for (auto& x : rtv) if (IUnknown* n = to(x)) { Assign(x, static_cast<RenderTargetView*>(n)); dirtyTargets = dirtyPipeline = true; }
+        for (auto& x : csUav) if (IUnknown* n = to(x)) { Assign(x, static_cast<UnorderedAccessView*>(n)); dirtyUav = true; }
+        for (auto& x : omUav) if (IUnknown* n = to(x)) { Assign(x, static_cast<UnorderedAccessView*>(n)); dirtyOmUav = true; }
+    }
+    void SetStandIns(UINT n, IUnknown* const* was, IUnknown* const* now)   // each pair of one kind of view; n 0: none. The caller keeps them alive
+    {
+        if (geo.capturing) GeoInterrupt(); if (standIns) { StandExchange(true); standIns = 0; }
+        for (UINT i = 0; i < n && standIns < 8; ++i) if (was[i] && now[i]) standIn[standIns++] = { was[i], now[i] };
+        if (standIns) StandExchange(false);
+    }
+    void SetSrvs(Stage s, UINT start, UINT n, ID3D11ShaderResourceView* const* v) { for (UINT i = 0; i < n && start + i < kSrvSlots; ++i) { auto* x = v ? Stand(static_cast<ShaderResourceView*>(v[i])) : nullptr; if (x && s != kCS && HazardWithOutputs(x)) x = nullptr;   /* Direct3D 11 binds nothing when the resource is a bound output */ if (stage[s].srv[start + i] != x) { Assign(stage[s].srv[start + i], x); stage[s].dirtySrv = true; } } }
     void SetSamplers(Stage s, UINT start, UINT n, ID3D11SamplerState* const* v) { for (UINT i = 0; i < n && start + i < kSamplerSlots; ++i) { auto* x = v ? static_cast<SamplerState*>(v[i]) : nullptr; if (stage[s].sampler[start + i] != x) { stage[s].sampler[start + i] = x; stage[s].dirtySampler = true; } } }
     static void DropShader(StageState& st) { if (st.shaderObject) st.unpinShader(st.shaderObject); st.shaderObject = nullptr; st.unpinShader = nullptr; }
     // (constant buffers need no mark here: a draw compares, for each register the new shader uses, the address the list has)
@@ -397,7 +416,7 @@ struct Context final : ID3D11DeviceContext {
 
     void SetCounter(UnorderedAccessView* u, UINT value);   // the hidden count of an append / consume / counter view
     void STDMETHODCALLTYPE CSSetUnorderedAccessViews(UINT start, UINT n, ID3D11UnorderedAccessView* const* v, const UINT* counts) override
-    { for (UINT i = 0; i < n && start + i < kUavSlots; ++i) { auto* x = v ? static_cast<UnorderedAccessView*>(v[i]) : nullptr; if (csUav[start + i] != x) { Assign(csUav[start + i], x); dirtyUav = true; } if (x && counts && counts[i] != ~0u) SetCounter(x, counts[i]); } }
+    { for (UINT i = 0; i < n && start + i < kUavSlots; ++i) { auto* x = v ? Stand(static_cast<UnorderedAccessView*>(v[i])) : nullptr; if (csUav[start + i] != x) { Assign(csUav[start + i], x); dirtyUav = true; } if (x && counts && counts[i] != ~0u) SetCounter(x, counts[i]); } }
     void STDMETHODCALLTYPE CSGetUnorderedAccessViews(UINT start, UINT n, ID3D11UnorderedAccessView** o) override { for (UINT i = 0; i < n; ++i) { o[i] = start + i < kUavSlots ? csUav[start + i] : nullptr; if (o[i]) o[i]->AddRef(); } }
 
     void STDMETHODCALLTYPE IASetInputLayout(ID3D11InputLayout* l) override { auto* x = static_cast<InputLayout*>(l); if (layout != x) { Assign(layout, x); dirtyPipeline = true; } }
@@ -418,7 +437,7 @@ struct Context final : ID3D11DeviceContext {
     }
     void SetTargets(UINT n, ID3D11RenderTargetView* const* v, ID3D11DepthStencilView* d)
     {
-        for (UINT i = 0; i < kRtSlots; ++i) Assign(rtv[i], i < n && v ? static_cast<RenderTargetView*>(v[i]) : nullptr);
+        for (UINT i = 0; i < kRtSlots; ++i) Assign(rtv[i], i < n && v ? Stand(static_cast<RenderTargetView*>(v[i])) : nullptr);
         rtCount = n > kRtSlots ? kRtSlots : n; while (rtCount && !rtv[rtCount - 1]) --rtCount;
         Assign(dsv, static_cast<DepthStencilView*>(d)); dirtyTargets = dirtyPipeline = true;
         // Direct3D 11 takes a resource out of every shader-resource slot when it becomes an output, and it stays out
@@ -429,7 +448,7 @@ struct Context final : ID3D11DeviceContext {
         if (uavs != D3D11_KEEP_UNORDERED_ACCESS_VIEWS) {   // the call names every bound view: slots outside start .. start + uavs are emptied
             omUavCount = 0;
             for (UINT i = 0; i < kUavSlots; ++i) {
-                const bool named = u && i >= start && i - start < uavs; auto* x = named ? static_cast<UnorderedAccessView*>(u[i - start]) : nullptr;
+                const bool named = u && i >= start && i - start < uavs; auto* x = named ? Stand(static_cast<UnorderedAccessView*>(u[i - start])) : nullptr;
                 Assign(omUav[i], x); if (x) { ++omUavCount; if (counts && counts[i - start] != ~0u) SetCounter(x, counts[i - start]); }
             }
             dirtyOmUav = dirtyStates = true;

@@ -2,7 +2,7 @@
 
 | Branch | What it is |
 |---|---|
-| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page. Lasted updated 1845 PST 12/28/2026.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
+| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page. Last updated 2200 PST 12/28/2026.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
 | [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | the version before: no metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
 | [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | the first version, kept as it was |
 
@@ -34,6 +34,10 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
   it only support Ray Reconstruction, so an NVIDIA RTX card is required. If you own an AMD card and want to test with Ray Regen hit me up.
 - **A window for our settings**, with six pages and a few words beside every row: what each does and what it costs. It's new and has
   been tried in one short session of play; there is a switch that brings the old list back. Allows you to see the changes live in the game
+- **Upscale before effects** (added 28 December). DLSS, FSR or XeSS can now work on the scene's own light, before bloom, the tone map
+  and depth of field are laid over it. The picture is steadier, skies are smoother and black is really black, so dark rooms look darker.
+  Off until you switch it on: page "Performance", and you see the change at once. It costs 0.1 to 0.4 ms a frame (4K, RTX 5090).
+- **HDR has a switch** (added 28 December): "HDR output" on the page "Picture". It is on, and does something only while HDR is on in Windows.
 - A frame counter for the top left corner. It's off; the window's page "Performance" has the switch.
 
 The [release notes](docs/release/RELEASE_NOTES_1.3.md) have the details, and every row of the window. Version 1.2 brought
@@ -209,6 +213,8 @@ display has it on, Reflex). Metal and its reflections are off; the options windo
   start "" Fallout4.exe
   ```
 
+- **Playing without HDR:** set "HDR output" on the page "Picture" to Off and start the game again. A line `F4RHI_HDR=0` in `f4rhi.ini`
+  does the same. If HDR is off in Windows, the game is not in HDR either. We never change Windows' own setting.
 - Rows marked "restart" take effect at the next start. Choices are saved in `f4rhi.ini` beside `f4rhi.dll`; delete the file to
   return to the defaults.
 - Settings > Gameplay has five more rows, for Fallout Classic. They do nothing here. Leave "Classic view" on the page "Picture"

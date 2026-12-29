@@ -51,6 +51,7 @@ static const Place kPlaces[] = {
     { "F4RHI_UPSCALER",           4, "Upscaling", "F4RHI_DLSS", "8.5 ms a frame with DLSS and Ray Reconstruction, 6.4 ms with FSR or XeSS, whose picture is noisier." },
     { "F4RHI_DLSS_RR",            4, "Upscaling", "F4RHI_DLSS&F4RHI_UPSCALER=dlss", "About 1.5 ms a frame." },
     { "F4RHI_DLSS_RR_HUE",        4, "Upscaling", "F4RHI_DLSS&F4RHI_UPSCALER=dlss&F4RHI_DLSS_RR", "Free." },
+    { "F4RHI_DLSS_HDR",           4, "Upscaling", "F4RHI_DLSS", "0.1 to 0.4 ms a frame." },
     { "F4RHI_FG",                 4, "Frame rate", "", "About 10 ms more delay. Worth it below some 80 frames a second; above that the display's own limit takes the gain away." },
     { "F4RHI_FPSCAP",             4, "Frame rate", "", "Free." },
     { "F4RHI_REFLEX",             4, "Frame rate", "", "Free. The mouse feels more direct." },
@@ -59,6 +60,7 @@ static const Place kPlaces[] = {
     { "F4RHI_FOV_THIRD",          5, "Field of view", "", "Not measured." },
     { "F4RHI_FOV_HANDS",          5, "Field of view", "", "Not measured." },
     { "F4RHI_CLASSIC",            5, "Camera", "", "Depends on how much of the city is in view." },
+    { "F4RHI_HDR",                5, "Colour", "", "None seen." },
     { "F4RHI_HDR_COLOUR",         5, "Colour", "F4RHI_HDR", "Free." },
     { "F4RHI_FAR_COLOUR",         5, "Colour", "F4RHI_GGX", "Free." },
     { "F4RHI_PIPBOYSCALE",        5, "Repairs while DLSS is on", "F4RHI_DLSS", "Saves time while the Pip-Boy is open." },
@@ -274,7 +276,7 @@ static void Draw()
     char t[96]; const int w = Waiting(); if (w) sprintf_s(t, w == 1 ? "1 change waits for a restart" : "%d changes wait for a restart", w); else strcpy_s(t, "Changes are saved as you make them"); Put(fRow, w ? cAmber : cDim, Box(S(48), S(1540), S(800), S(64)), t);
     const char* const reset = resetAsked == tab ? "Once more to reset" : "Reset this page"; const int cw = Wide(fBold, "Close") + S(64), rw = Wide(fBold, "Once more to reset") + S(64); const RECT c = Box(W - S(40) - cw, S(1540), cw, S(64)), rs = Box(c.left - S(16) - rw, S(1540), rw, S(64));
     Fill(rs, row == n ? cSel : cSeg); if (row == n) Frame_(rs, cGreen, S(3)); Put(fBold, resetAsked == tab ? cAmber : cText, rs, reset, DT_CENTER); hits.push_back({ rs, 4, n, 0 }); Fill(c, row == n + 1 ? cSel : cSeg); if (row == n + 1) Frame_(c, cGreen, S(3)); Put(fBold, cText, c, "Close", DT_CENTER); hits.push_back({ c, 5, n + 1, 0 });
-    Put(fHead, cDim, Box(S(48), S(1622), W - S(96), S(48)), byPad ? "Stick: choose and change     A: next value     LB, RB: page     X: reset this page     B: close" : "Mouse, or arrow keys: choose and change      Enter: next value      Tab: next page      F10 or Esc: close"); GdiFlush();
+    Put(fHead, cDim, Box(S(48), S(1622), W - S(96), S(48)), byPad ? "Stick: choose and change     A: next value     LB, RB: page     X: reset this page     B: close" : "Mouse or arrow keys: choose, change      Enter: next value      Tab: next page      F10 or Esc: close"); GdiFlush();
 }
 
 // ---- doing it ----

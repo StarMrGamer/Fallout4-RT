@@ -130,7 +130,8 @@ cascades out altogether, and drawing fewer pixels.
 | NRD denoisers | built (optional at build time), switched off | `F4RHI_RTDENOISE=nrd` |
 | Light through thin surfaces; glass in the ray scene; ray-traced ambient occlusion | built, switched off | `F4RHI_RTTRANSMIT`, `_RTGLASS`, `_AO` |
 | Forward-lit surfaces (effects, water) under the traced sun | built, switched off | `F4RHI_DXIL_RT` |
-| DLSS before post-processing; motion-vector corrections | built, switched off | `F4RHI_DLSS_HDR`, `_MV` |
+| Upscaler before bloom, tone map and depth of field | built, off by default; the live row "Upscale before effects" ([3.10](#310-dlss-ray-reconstruction-hdr-reflex)) | `F4RHI_DLSS_HDR` |
+| Motion-vector corrections | built, switched off | `F4RHI_MV` |
 | Frame generation | built, switched off; a row in the menu | `F4RHI_FG` |
 | Feedback occlusion culling | built, switched off | `F4RHI_CULL` |
 | Worker-thread command recording | built, switched off | `F4RHI_GEO_WORKERS` |
@@ -1294,13 +1295,16 @@ DLSS before post-processing, motion-vector corrections and frame generation are 
 - **Open:** a limiter that hands the removed light to the neighbours; the knee on its own; which pass is the
   source.
 
-#### DLSS before post-processing (`F4RHI_DLSS_HDR=1`; built, switched off)
+#### DLSS before post-processing (`F4RHI_DLSS_HDR=1`; off by default, the row "Upscale before effects")
 
 The anti-aliasing slot is after bloom, tone mapping and depth of field, so DLSS sees tone-mapped colour. This switch
 evaluates DLSS on the linear HDR scene colour at the end of `DrawWorld::Render_PreUI` 0x142857480 and runs the
 game's post-processing at output size (`DrawWorld::Imagespace` 0x142857110, pause blur 0x140d3e270). Offline it
-halves the error against a converged reference. It was never run in the game. Parts of it are reused by the
-menu fixes of 3.11.
+halves the error against a converged reference. In the game it costs 0.1 to 0.4 ms a frame at 4K, the picture is steadier and
+skies lose their contour lines; dark rooms look darker, because today's order lifts black. Parts of it are reused by the
+menu fixes of 3.11. Since 28 December the effects behind the upscaler work in 16-bit textures that stand in for the
+game's targets 1 and 2 (no contour lines), and the switch works while playing (`docs/port/dlss_hdr.md`, sections 11 and 12).
+FSR and XeSS run in the same place.
 
 #### Motion vectors (`F4RHI_MV`; built, switched off)
 
@@ -1322,7 +1326,8 @@ edit. None has been run in the game (**D1** open).
     extended to the display's peak.
   - An encoding pass at Present scales by paper white (`F4RHI_HDR_PAPERWHITE`, 200 nits), clamps at peak
     (`F4RHI_HDR_PEAK`, the display's report) and encodes.
-- **Tests:** 85 of 85 offline checks. With peak set equal to paper white the replacement is identical to the game's
+- **Switching it off:** the row "HDR output" on the page Picture (restart), `F4RHI_HDR=0` in `f4rhi.ini`, or HDR off in Windows.
+- **Tests:** 125 of 125 offline checks. With peak set equal to paper white the replacement is identical to the game's
   bytecode on 65,536 pixels.
 - **In the game (HO1, 2026-12-25):** 3 of 3 shaders replaced, 6,600 presents encoded with none failed, no cost seen.
   The look on the display is a person's check.
@@ -1790,7 +1795,7 @@ are missing from it.
 | `F4RHI_DLSS_RR_FIREFLY`, `F4RHI_DLSS_RR_KNEE` | k; 0..1 | 0 (off); unset (the old curve) | — | — | Limit on single bright pixels of the model's input (darkens; rejected); gentler round-trip curve (not measured) |
 | `F4RHI_DLSS_RR_DUMP` | 1 | 0 | — | — | Diagnostic: writes the model's inputs and output of one frame at each named shot |
 | `F4RHI_RR_GIHALF` | 1 / 2 | 0 | — | — | Indirect light on a half grid under Ray Reconstruction |
-| `F4RHI_DLSS_HDR` | 1 | 0 | — | — | DLSS before post-processing |
+| `F4RHI_DLSS_HDR` | 0 / 1 | 0 | — | live | DLSS before post-processing ("Upscale before effects") |
 | `F4RHI_DLSS_HDR_FLAGS`, `_STRETCH`, `_KEEPJITTER` | bits, bits, 1 | 25, 15, 0 | — | — | Tuning of that path |
 | `F4RHI_MV` | bit mask 0..15 | 0 | — | — | Motion-vector corrections (1 wind, 2 distant objects, 4 clear, 8 fill) |
 | `F4RHI_HDR` | 0 / 1 / `hdr10` / `scrgb` / `force` / `forcescrgb` | off | 1 (ini) | restart | HDR output |

@@ -4115,6 +4115,7 @@ namespace hitchrep { size_t ScenePending() { return scenejobs::g_waiting + (scen
 }
 
 
+static void DlssHdrPresent();   // dlss/dlss_hdr.inl (F4RHI_DLSS_HDR): the switch again, and nothing left standing in for the game's targets
 static void PostScalePresent();   // dlss/menu_scale.inl (F4RHI_POSTSCALE, F4RHI_PIPBOYSCALE): a bracket that was left open
 __declspec(dllexport) void __stdcall F4RHI_Frame(void* rendererData, void* renderTargetManager, void* mainContext)
 {
@@ -4163,6 +4164,7 @@ __declspec(dllexport) void __stdcall F4RHI_Frame(void* rendererData, void* rende
     }
     if (g_presentIndex % 600 == 300) VideoMemoryLog(nullptr);
     if (g_presentIndex % 600 == 300) { PROCESS_MEMORY_COUNTERS_EX pm = {}; pm.cb = sizeof pm; if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof pm)) Log("memory: process private bytes %.0f MB, working set %.0f MB (present %llu)", pm.PrivateUsage / 1048576.0, pm.WorkingSetSize / 1048576.0, (unsigned long long)g_presentIndex); }
+    DlssHdrPresent();
     if (renderTargetManager) {   // F4RHI_RENDERSCALE=0.67: the engine's own dynamic resolution, held at one ratio (an experiment toward DLSS upscaling, check D3)
         // BSGraphics::RenderTargetManager: current ratios +0xf88 (x) +0xf8c (y), wanted ratios +0xf90 +0xf94, frozen +0xfa5, in use +0xfa7
         static float scale = -1, scaleY = 0; if (scale < 0) { char e[16]; scale = GetEnvironmentVariableA("F4RHI_RENDERSCALE", e, sizeof e) ? (float)atof(e) : 0;
@@ -6795,7 +6797,7 @@ static void RrDump(const char* name, const f4dlss::Inputs& in, ID3D12Resource* c
 {
     struct Item { ID3D12Resource* r; D3D12_RESOURCE_STATES state; const char* tag; ComPtr<ID3D12Resource> buf; D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp; UINT rows; UINT64 rowBytes, total; };
     const D3D12_RESOURCE_STATES npr = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-    Item items[] = { { color, D3D12_RESOURCE_STATE_COMMON, "colour" }, { g_rr.LinearColour(), npr, "linear_in" }, { g_rr.LinearOutput(), npr, "linear_out" }, { g_rr.DiffuseAlbedo(), npr, "diffuse" },
+    Item items[] = { { color, D3D12_RESOURCE_STATE_COMMON, "colour" }, { in.hdr ? nullptr : g_rr.LinearColour(), npr, "linear_in" }, { in.hdr ? in.output : g_rr.LinearOutput(), in.hdr ? D3D12_RESOURCE_STATE_COMMON : npr, "linear_out" }, { g_rr.DiffuseAlbedo(), npr, "diffuse" },
         { g_rr.SpecularAlbedo(), npr, "specular" }, { g_rr.NormalRoughness(), npr, "normal" }, { depth, D3D12_RESOURCE_STATE_COMMON, "depth" }, { motion, D3D12_RESOURCE_STATE_COMMON, "motion" } };
     if (!begin()) return;
     for (Item& i : items) { if (!i.r) continue;
@@ -6888,8 +6890,10 @@ static int RrNative(const F4RHI_DlssArgs* a, const D3D11_TEXTURE2D_DESC& out, UI
 static int DlssNative(const F4RHI_DlssArgs* a, const D3D11_TEXTURE2D_DESC& in, const D3D11_TEXTURE2D_DESC& out, UINT inW, UINT inH, int test)
 {
     double t0 = NowMs(); NVSDK_NGX_Result r = NVSDK_NGX_Result_Success; HRESULT hr;
+    const bool direct = (out.BindFlags & D3D11_BIND_UNORDERED_ACCESS) && (out.MiscFlags & D3D11_RESOURCE_MISC_SHARED);   // a texture of ours that NGX can write as it is (F4RHI_DLSS_HDR's): no copy of our own, nothing to copy out
     D3D11_TEXTURE2D_DESC have = {}; if (g_dlssRun.writable) g_dlssRun.writable->GetDesc(&have);
-    if (!g_dlssRun.writable || have.Width != out.Width || have.Height != out.Height || g_dlssRun.writableFor != out.Format) { g_dlssRun.writableFor = out.Format;
+    if (direct) g_dlssRun.writable.Reset();   // (the other order's, 66 MB at 3840x2160; made again if the switch goes back)
+    else if (!g_dlssRun.writable || have.Width != out.Width || have.Height != out.Height || g_dlssRun.writableFor != out.Format) { g_dlssRun.writableFor = out.Format;
         D3D11_TEXTURE2D_DESC w = {}; w.Width = out.Width; w.Height = out.Height; w.MipLevels = 1; w.ArraySize = 1; w.SampleDesc.Count = 1;
         w.Format = out.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ? DXGI_FORMAT_R8G8B8A8_UNORM : out.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB ? DXGI_FORMAT_B8G8R8A8_UNORM : out.Format;
         w.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET; w.MiscFlags = D3D11_RESOURCE_MISC_SHARED;   // "shared": parked by the layer
@@ -6897,7 +6901,7 @@ static int DlssNative(const F4RHI_DlssArgs* a, const D3D11_TEXTURE2D_DESC& in, c
         if (FAILED(hr)) { Log("DLSS: no writable copy of the output (format %d), 0x%08lx", (int)out.Format, hr); return 0; }
     }
     N11_Park(a->color); N11_Park(a->depth); N11_Park(a->motion);
-    ID3D12Resource* color = N11_Resource12(a->color); ID3D12Resource* depth = N11_Resource12(a->depth); ID3D12Resource* motion = N11_Resource12(a->motion); ID3D12Resource* target = N11_Resource12(g_dlssRun.writable.Get());
+    ID3D12Resource* color = N11_Resource12(a->color); ID3D12Resource* depth = N11_Resource12(a->depth); ID3D12Resource* motion = N11_Resource12(a->motion); ID3D12Resource* target = N11_Resource12(direct ? a->output : g_dlssRun.writable.Get());
     if (!color || !depth || !motion || !target) return 0;
     g.context11->Flush();   // what the game has drawn so far goes to the queue first
     // The list is recorded on an allocator of DLSS's own, taken from a small ring: one whose last list the queue has
@@ -6923,7 +6927,7 @@ static int DlssNative(const F4RHI_DlssArgs* a, const D3D11_TEXTURE2D_DESC& in, c
         if (rr >= 0) {
             if (g_dlssRun.handle) { NVSDK_NGX_D3D12_ReleaseFeature(g_dlssRun.handle); g_dlssRun.handle = nullptr; }   // (RrNative waited for the queue when it made its feature)
             if (FAILED(hr = g.device12->GetDeviceRemovedReason())) { Log("DLSS Ray Reconstruction: Direct3D 12 device lost, 0x%08lx", hr); g_dlssRun.failed = true; return 0; }
-            if (rr == 1 && test != 2) g.context11->CopyResource(a->output, g_dlssRun.writable.Get());
+            if (rr == 1 && test != 2 && !direct) g.context11->CopyResource(a->output, g_dlssRun.writable.Get());
             return rr;
         }
     }
@@ -6960,7 +6964,7 @@ static int DlssNative(const F4RHI_DlssArgs* a, const D3D11_TEXTURE2D_DESC& in, c
     bool ran = run();
     if (NVSDK_NGX_FAILED(r)) { static int said = 0; if (said++ < 5) Log("DLSS: evaluate failed, 0x%08x", (unsigned)r); }
     if (ran && FAILED(hr = g.device12->GetDeviceRemovedReason())) { Log("DLSS: Direct3D 12 device lost, 0x%08lx", hr); g_dlssRun.failed = true; return 0; }
-    if (ran && NVSDK_NGX_SUCCEED(r) && test != 2) g.context11->CopyResource(a->output, g_dlssRun.writable.Get());
+    if (ran && NVSDK_NGX_SUCCEED(r) && test != 2 && !direct) g.context11->CopyResource(a->output, g_dlssRun.writable.Get());
     g_dlssRun.ms += NowMs() - t0;
     if (++g_dlssRun.frames % 600 == 30) { Log("DLSS: %.2f ms a frame on the CPU side (%ld frames), jitter %.3f %.3f", g_dlssRun.ms / (g_dlssRun.frames < 600 ? 30 : 600), g_dlssRun.frames, a->jitterX, a->jitterY); g_dlssRun.ms = 0; }
     return ran && NVSDK_NGX_SUCCEED(r) ? 1 : 0;
@@ -7733,7 +7737,7 @@ __declspec(dllexport) HRESULT __stdcall F4RHI_CreateDeviceAndSwapChain(IDXGIAdap
         g.list->Close();
         { D3D12_FEATURE_DATA_D3D12_OPTIONS5 o5 = {}; if (SUCCEEDED(g.device12->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &o5, sizeof o5))) Log("raytracing tier: %d (11 = DXR 1.1, inline ray tracing)", (int)o5.RaytracingTier); } Log("mode: native Direct3D 12 (the game's Direct3D 11 calls carried out by rhi/native)");
         if (desc && (!EnvIs("F4RHI_DLSS", "0") || FgAsked())) { UpscalerStart(*device, desc->BufferDesc.Width, desc->BufferDesc.Height); DlssMipBias(); }   // NGX on the Direct3D 12 device (frame generation needs it too; Super Resolution stays off with F4RHI_DLSS=0)
-        g_hdrChain = *swapChain; HdrOutAfter(*swapChain, *device);   // F4RHI_HDR: before frame generation reads the swap chain's format
+        g_hdrChain = *swapChain; HdrOutAfter(*swapChain, *device); HdrOutPlain(*device);   // F4RHI_HDR: before frame generation reads the swap chain's format
         FgInit(*swapChain, desc ? desc->OutputWindow : nullptr);   // F4RHI_FG: nothing unless set
         ReflexInit(desc ? desc->OutputWindow : nullptr);           // F4RHI_REFLEX: nothing unless set
         ComPtr<IDXGISwapChain> own; own.Attach(*swapChain); *swapChain = new ProxySwapChain(own);

@@ -115,7 +115,7 @@ struct MenuPlace { const char* name; const char* under; };
 inline const MenuPlace* MenuOrder(int* count)
 {
     static const MenuPlace k[] = {
-        { "F4RHI_DLSS", "" }, { "F4RHI_UPSCALER", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR_HUE", "F4RHI_DLSS_RR" },
+        { "F4RHI_DLSS", "" }, { "F4RHI_UPSCALER", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR_HUE", "F4RHI_DLSS_RR" }, { "F4RHI_DLSS_HDR", "F4RHI_DLSS" },
         { "F4RHI_FG", "" }, { "F4RHI_FPSCAP", "" }, { "F4RHI_REFLEX", "" }, { "F4RHI_COUNTER", "" },
         { "F4RHI_SHADOWS", "" }, { "F4RHI_SOFTSHADOWS", "F4RHI_SHADOWS" }, { "F4RHI_CASTER_RANGE", "F4RHI_SHADOWS" },
         { "F4RHI_GI", "" }, { "F4RHI_GI_SUNSCALE", "F4RHI_GI" }, { "F4RHI_GI_INDOORS", "F4RHI_GI" }, { "F4RHI_GI_COLOUR", "F4RHI_GI" },
@@ -124,7 +124,7 @@ inline const MenuPlace* MenuOrder(int* count)
         { "F4RHI_GODRAYS", "" }, { "F4RHI_GODRAYS_SCALE", "F4RHI_GODRAYS" }, { "F4RHI_FOG_STYLE", "F4RHI_GODRAYS" }, { "F4RHI_AIR", "F4RHI_GODRAYS" }, { "F4RHI_AIR_WARM", "F4RHI_AIR" },
         { "F4RHI_FOV_FIRST", "" }, { "F4RHI_FOV_THIRD", "" }, { "F4RHI_FOV_HANDS", "" }, { "F4RHI_CLASSIC", "" },
         { "F4RHI_METAL", "" }, { "F4RHI_RTREFLECT", "" }, { "F4RHI_RTREFLECT_RAYS", "F4RHI_RTREFLECT" }, { "F4RHI_FOG_FAR", "" }, { "F4RHI_FOG_BRIGHT", "" }, { "F4RHI_WAVES", "" }, { "F4RHI_GRASS_FAR", "" }, { "F4RHI_CONTACTSHADOWS", "" },
-        { "F4RHI_FAR_COLOUR", "" }, { "F4RHI_HDR_COLOUR", "" },
+        { "F4RHI_FAR_COLOUR", "" }, { "F4RHI_HDR", "" }, { "F4RHI_HDR_COLOUR", "F4RHI_HDR" },
         { "F4RHI_PIPBOYSCALE", "" }, { "F4RHI_POSTSCALE", "" }, { "F4RHI_FLARESCALE", "" }, { "F4RHI_LOADSCALE", "" },   // repairs under a render scale: on in play, seldom touched
     };
     *count = (int)(sizeof k / sizeof k[0]); return k;
@@ -139,7 +139,8 @@ struct Table
         F4OPT("F4RHI_UPSCALER", "Upscaler", "Upscaling", CHOICE, RESTART, 0, 0, 0, "dlss|fsr|xess", "NVIDIA DLSS|AMD FSR|Intel XeSS", "dlss", "Whose upscaler is used, in the mode the DLSS row names. FSR and XeSS run on cards of every maker; Ray Reconstruction needs DLSS. One that cannot run here is replaced by one that can."),
         F4OPT("F4RHI_DLSS_RR", "Ray Reconstruction", "Upscaling", TOGGLE, RESTART, 0, 1, 1, "", "", "0", "NVIDIA's network cleans up the ray-traced light, in place of our own filters. Needs DLSS."),
         F4OPT("F4RHI_DLSS_RR_HUE", "True colours in shade (%)", "Upscaling", SLIDER, LIVE, 0, 100, 5, "", "", "60", "How closely light bounced into the shade keeps the colour of the surface it falls on. Lower is more vivid: yellows turn orange and reds go deep. Needs Ray Reconstruction."),
-        F4OPT("F4RHI_HDR", "HDR output", "Display", CHOICE, RESTART, 0, 0, 0, "0|1|scrgb", "Off|HDR10|scRGB", "0", "HDR output. Windows' HDR setting must be on for the display."),
+        F4OPT("F4RHI_DLSS_HDR", "Upscale before effects", "Upscaling", TOGGLE, LIVE, 0, 1, 1, "", "", "0", "The upscaler works on the scene's own light, before bloom, tone map and depth of field. A steadier picture, smoother skies and true black in dark rooms, which look darker for it. Needs DLSS."),
+        F4OPT("F4RHI_HDR", "HDR output", "Display", CHOICE, RESTART, 0, 0, 0, "0|1|scrgb", "Off|HDR10|scRGB", "0", "The picture in HDR while HDR is on in Windows for this display. Off: the normal picture, HDR in Windows or not. With HDR off in Windows this row changes nothing."),
         F4OPT("F4RHI_HDR_PAPERWHITE", "HDR paper white (nits)", "Display", SLIDER, RESTART, 40, 1000, 10, "", "", "200", "Brightness of white in the scene under HDR."),
         F4OPT("F4RHI_HDR_PEAK", "HDR peak (nits, 0 = as the display reports)", "Display", SLIDER, RESTART, 0, 10000, 50, "", "", "0", "Brightest value sent to the display under HDR."),
         F4OPT("F4RHI_HDR_COLOUR", "HDR colour match (%)", "Display", SLIDER, LIVE, 0, 100, 5, "", "", "100", "How far bright colours under HDR keep the hue and strength they have without it. At 0 bright yellows lean to orange and bright reds are deeper."),
@@ -205,6 +206,7 @@ struct Table
         if (Option* p = Find("F4RHI_PLAYERSHADOW")) p->offer = "";   // the body shadow in first person: withdrawn after play
         if (Option* p = Find("F4RHI_CLASSIC_BOUNCES")) p->offer = "";   // further bounces in opened buildings: hardly to be seen; for tests
         if (Option* p = Find("F4RHI_FG")) p->offer = "0|2";          // more pictures than 2x would hold the renderer to a third or a quarter of the display's rate
+        if (Option* p = Find("F4RHI_HDR")) p->offer = "0|1";         // scRGB shows the same picture (hdr/hdr_out.inl); for tests and capture tools
         if (Option* p = Find("F4RHI_GI")) p->offer = "0|1";          // ReSTIR is not a choice in menus: off / on
         if (Option* p = Find("F4RHI_GGX")) p->offer = "0|1";         // 2 is the comparison mode (lighting\ggx_hook.cpp), a developer's tool
         { int n = 0; const PlayValue* k = PlayOptions(&n); for (int i = 0; i < n; ++i) if (Option* p = Find(k[i].name)) p->play = k[i].value; }

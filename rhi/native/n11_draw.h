@@ -738,7 +738,7 @@ inline bool Context::Promote(Buffer* b)
 // =====================================================================================================================
 inline void Context::ClearUav(ID3D11UnorderedAccessView* v, const UINT* asUint, const FLOAT* asFloat)
 {
-    Note("clear uav"); if (!v || FAILED(Open())) return; UnorderedAccessView* u = static_cast<UnorderedAccessView*>(v);
+    Note("clear uav"); if (!v || FAILED(Open())) return; UnorderedAccessView* u = Stand(static_cast<UnorderedAccessView*>(v));
     if (asFloat && u->clearHandle.ptr) return;   // a structured or raw buffer holds no floats as far as a clear goes: Direct3D 11 does nothing
     Require(&u->core->r, u->range, u->core, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     const D3D12_CPU_DESCRIPTOR_HANDLE view = u->clearHandle.ptr ? u->clearHandle : u->handle;
@@ -749,7 +749,7 @@ inline void Context::ClearUav(ID3D11UnorderedAccessView* v, const UINT* asUint, 
 inline void STDMETHODCALLTYPE Context::ClearRenderTargetView(ID3D11RenderTargetView* v, const FLOAT c[4])
 {
     Note("clear target", v ? (UINT64)static_cast<RenderTargetView*>(v)->format : 0);
-    if (!v || FAILED(Open())) return; RenderTargetView* r = static_cast<RenderTargetView*>(v); if (prof) ProfTexture(GpuProf::kClear, r->core);
+    if (!v || FAILED(Open())) return; RenderTargetView* r = Stand(static_cast<RenderTargetView*>(v)); if (prof) ProfTexture(GpuProf::kClear, r->core);
     Require(&r->core->r, r->range, r->core, D3D12_RESOURCE_STATE_RENDER_TARGET);
     static const FLOAT black[4] = {}; if (dev->cut && r->core == dev->cutColour.load(std::memory_order_relaxed)) c = black;   // the world's picture while something is cut open: where nothing is left there is nothing, not the colour of a sky
     rec->list->ClearRenderTargetView(r->handle, c, 0, nullptr);

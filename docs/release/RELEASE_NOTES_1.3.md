@@ -54,7 +54,45 @@ Like the versions before, this is **source only**: no game file, no executable, 
 - **The build finds the Windows SDK on any drive** ([issue 6](https://github.com/theSchizz92/Fallout4-RT/issues/6)). It used to look under
   `C:\Program Files (x86)` only. `F4_WINDOWS_SDK` names the folder by hand.
 
+- **Upscale before effects**, a new row on the page "Performance", off at first. It has a section of its own below.
+- **HDR output has a row**, on the page "Picture". Until now HDR could only be switched off in `f4rhi.ini` or in Windows.
+
 Everything else is as in 1.2.
+
+## Upscale before effects
+
+**What it does.** The world is drawn at a lower resolution, and the upscaler (DLSS, FSR or XeSS) makes the full-size picture from
+several frames. Until now it did that near the end of the frame, when bloom had been added and the tone map had turned the scene's light
+into screen brightness. The tone map cuts the darkest values to black, so the upscaler was averaging a picture that had already
+lost something. With this row on, it gets the light as the renderer calculated it. Bloom, tone map and depth of field come afterwards,
+at full size.
+
+**What you see.**
+
+- A steadier picture. The table shows how much less the dark parts flicker while you stand still.
+- Smoother skies. A clear day sky was mostly two flat steps of blue; now it runs through all the shades between them.
+- **Dark rooms look darker.** The old order turned black into dark grey. That grey was never in the scene. If it is too dark for you, raise
+  "Fill light brightness" (page "Lamps") or set "Indoor light bounces" to Many (page "Ray tracing").
+
+**How to try it.** Open the window with F10 or from Settings > Display, page "Performance", row "Upscale before effects". It works at once,
+with a short hitch, so you can compare on the spot. In `f4rhi.ini` it is `F4RHI_DLSS_HDR=1`.
+
+**What it costs.** RTX 5090, 3840 x 2160, DLSS Quality with Ray Reconstruction. The first three rows are with HDR, metal and its
+reflections, the last one is with the settings 1.3 starts with and without HDR. "Flicker": the share of pixels in the dark parts of the
+picture that jump by more than 4 of 255 steps from one frame to the next, standing still.
+
+| Place | Frame, off | Frame, on | Flicker, off | Flicker, on |
+|---|---|---|---|---|
+| Mass Fusion, lobby | 11.1 ms | 11.4 to 11.5 ms | 0.116 % | 0.001 % |
+| Diamond City at night | 9.5 to 9.6 ms | 9.8 to 9.9 ms | 0.127 % | 0.039 % |
+| Concord, street by day | 8.1 to 8.3 ms | 8.4 ms | 0.006 % | 0.019 % (branches in the wind, drawn finer) |
+| Red Rocket at noon | 7.9 ms | 8.3 ms | not measured | not measured |
+
+With Ray Reconstruction it needs no more video memory if it is on when the game starts. Switched on later it takes about 130 MB.
+
+**Why it is off at first.** It has been tried in short runs on one PC. The pause menu and the Pip-Boy are right. VATS, scopes, workbenches
+and conversations have not been looked at with it. FSR and XeSS had one run each, outdoors and without HDR, and drew the same picture as
+before. How it is built: [`dlss_hdr.md`](../port/dlss_hdr.md), sections 11 and 12.
 
 ## Measured
 
@@ -81,8 +119,13 @@ As the README says under "Build" and "Install".
 
 1. Build `f4rhi.dll` again and copy it over the old one. **Your `Fallout4.exe` stays**: nothing in the game's part changed.
 2. `f4rhi_shaders.bin` and `f4rhi_grass.bin` made for 1.2 stay valid.
-3. Your `f4rhi.ini` keeps its choices. What is new starts at its default: metal, its reflections and the frame counter are off.
+3. Your `f4rhi.ini` keeps its choices. What is new starts at its default: metal, its reflections, Upscale before effects and the frame
+   counter are off.
 4. The first run can stutter where something new is drawn for the first time.
+
+### Coming from an earlier upload of 1.3
+
+Build `f4rhi.dll` again and copy it over the old one. The executable, the shader package, the grass file and your `f4rhi.ini` stay.
 
 ### Coming from 1.0
 
@@ -188,6 +231,7 @@ on an RTX 5090, where a whole frame takes 7 to 8 ms.
 | - Upscaler (restart) | DLSS | DLSS / FSR / XeSS; one that cannot run is replaced by one that can |
 | - Ray Reconstruction (restart) | On | NVIDIA's denoiser for the ray-traced light; needs DLSS |
 | - True colours in shade (%) | 60 | keeps yellow yellow and red from going deep where light is bounced; lower is more vivid |
+| - Upscale before effects | **Off** | new in 1.3: steadier picture, darker dark rooms, 0.1 to 0.4 ms; see its section above |
 | DLSS frame generation (restart) | Off | Off / 2x; needs `nvngx_dlssg.dll` beside the others. More pictures shown, about 10 ms more delay |
 | Frame rate cap | Off | |
 | NVIDIA Reflex (restart) | On | Off / On / On + Boost |
@@ -199,7 +243,8 @@ on an RTX 5090, where a whole frame takes 7 to 8 ms.
 |---|---|---|
 | First-person / Third-person / Hands and weapon FOV | the game's own | 70 to 130 degrees, each on its own |
 | Classic view | Off | Fallout Classic; leave it off here (see "Smaller things" above) |
-| HDR colour match (%) | 100 | how far highlights under HDR keep the colour they have without it |
+| HDR output (restart) | On | new row in 1.3. On: HDR while Windows has it on for the display. Off: the normal picture |
+| - HDR colour match (%) | 100 | how far highlights under HDR keep the colour they have without it |
 | Distant colour strength | 1.25 | colour of sunlit surfaces far away; 1 is the game's own |
 | Fast Pip-Boy (keeps DLSS scale) | Pip-Boy | this row and the three below repair screens while DLSS is on |
 | Full-size VATS and screen effects | On | |
@@ -208,7 +253,7 @@ on an RTX 5090, where a whole frame takes 7 to 8 ms.
 
 Settings > Gameplay has five more rows, all for Fallout Classic: they do nothing while "Classic view" is off.
 
-HDR output has no row: `F4RHI_HDR=0` in `f4rhi.ini` switches it off. [`release_defaults.md`](../port/release_defaults.md) lists all defaults and
+[`release_defaults.md`](../port/release_defaults.md) lists all defaults and
 section 4 of `CHANGES.md` every switch. What is in the table of `rhi\options\options.h` can stand in `f4rhi.ini`; every other switch is an environment
 variable only.
 
@@ -230,6 +275,8 @@ New in 1.3:
   says how to get the old list back.
 - The row in Settings > Display that opens the window was a check box in that session, and it stayed ticked. It is now a choice that reads
   "Open". This change has been compiled, but not run yet.
+- **Upscale before effects is new**, and off. Its section above says where it has been tried and where not.
+- The new row "HDR output" has been tested outside the game only. What it writes, `F4RHI_HDR=0`, has been run in the game.
 - **Metal is worked out, not known.** A material can be taken for metal that is not, or the other way round. Materials that mods bring are
   judged by the same rules; no mod has been checked for it.
 - **Metal reflections with fewer rays** ("1 in 2", "1 in 4") leave a fine dark grain on bright metal. "Every pixel" does not.

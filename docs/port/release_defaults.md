@@ -88,7 +88,7 @@ All read through `f4opt::Env` (directly or by `EnvIs`).
 |---|---|---|
 | `F4RHI_DLSS` | 0 | `quality` |
 | `F4RHI_DLSS_RR` | 0 | 1 |
-| `F4RHI_HDR` | 0 | 1 |
+| `F4RHI_HDR` | 0 | 1 (menu: "HDR output") |
 | `F4RHI_SHADOWS` | 0 | 1 |
 | `F4RHI_SOFTSHADOWS` | 0 | 1 |
 | `F4RHI_SUNCASCADES` | 0 | 95 |
@@ -125,7 +125,8 @@ All read through `f4opt::Env` (directly or by `EnvIs`).
 | `F4RHI_COUNTER` | 0 | 0; 1 for a start in Fallout Classic (menu: "Frame counter") |
 
 Left at the code's defaults: `F4RHI_METAL` (0) and `F4RHI_RTREFLECT` (0; the menu offers Off / On / Lite / Metal), so metal and its
-reflections are off until they are switched on (`CHANGES.md` 3.2 and 3.7), `F4RHI_RTREFLECT_RAYS` (4: one ray for four pixels),
+reflections are off until they are switched on (`CHANGES.md` 3.2 and 3.7), `F4RHI_RTREFLECT_RAYS` (1: a ray for every pixel),
+`F4RHI_DLSS_HDR` (0; the row "Upscale before effects"),
 `F4RHI_CLASSIC` (0: Fallout Classic is off) and the options that belong to it,
 `F4RHI_CASTER_RANGE` (10000), `F4RHI_PLAYERSHADOW`, `F4RHI_AO`, `F4RHI_RTTRANSMIT`, `F4RHI_FPSCAP`, `F4RHI_REFLEXFPS`, the HDR paper-white and peak
 sliders.

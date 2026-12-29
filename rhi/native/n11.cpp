@@ -71,6 +71,15 @@ extern "C" ID3D12Resource* N11_Resource12(ID3D11Resource* r) { n11::ResourceCore
 // Frame generation (rhi\fg): the real swap chain under the layer's, whether it allows tearing, and the hooks of n11_device.h.
 extern "C" IDXGISwapChain3* N11_SwapChain12(IDXGISwapChain* layer) { return layer ? static_cast<n11::SwapChain*>(layer)->real.Get() : nullptr; }
 extern "C" void N11_SetMipBias(float bias) { n11::MipBias() = bias; }
+// Other views in the place of these, wherever they are bound or cleared from now on and where they are bound already (n11_context.h, SetStandIns). n 0: none any more.
+extern "C" void N11_StandIns(ID3D11DeviceContext* context, unsigned n, IUnknown* const* was, IUnknown* const* now) { if (context) static_cast<n11::Context*>(context)->SetStandIns(n, was, now); }
+// This view of a texture reads 1 in its fourth channel, as the view of a format without one does.
+extern "C" void N11_ViewOpaque(ID3D11ShaderResourceView* view)
+{
+    n11::ShaderResourceView* v = static_cast<n11::ShaderResourceView*>(view); if (!v || !v->core || v->desc.ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2D || !n11::g_device) return;
+    D3D12_SHADER_RESOURCE_VIEW_DESC d = {}; d.Format = v->desc.Format; d.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; d.Texture2D.MostDetailedMip = v->desc.Texture2D.MostDetailedMip; d.Texture2D.MipLevels = v->desc.Texture2D.MipLevels;
+    d.Shader4ComponentMapping = D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0, 1, 2, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1); n11::g_device->core.d12->CreateShaderResourceView(v->core->r.res.Get(), &d, v->handle);
+}
 // HDR output (n11_hdr.h). N11_SetHdr before N11_Create; N11_HdrInfo: what the swap chain became and what the display reported (returns the mode).
 extern "C" void N11_SetHdr(int want, void (*encode)(ID3D11Texture2D*, ID3D11Texture2D*)) { n11::g_hdrWant = want; n11::g_presentEncode = encode; }
 extern "C" int N11_HdrInfo(IDXGISwapChain* layer, N11HdrInfo* out) { if (!layer) return 0; n11::SwapChain* s = static_cast<n11::SwapChain*>(layer); if (out) { *out = s->hdrInfo; if (!s->hdrInfo.format) { DXGI_SWAP_CHAIN_DESC1 d; if (s->real && SUCCEEDED(s->real->GetDesc1(&d))) out->format = (unsigned)d.Format; } } return s->hdr; }
