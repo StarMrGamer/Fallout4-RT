@@ -151,6 +151,11 @@ uint32_t FUN_14256b760(MovementErrorTracker* array, const MovementErrorFrame& fr
 void MovementErrorTracker::AddNewFrameInternal(MovementErrorFrame& aNewFrame)
 {
     ++ErrorFrameCurrentIndex;
+    // Changed from the original: Reset() makes room for fTimeWindow (2 s or more) at 30 frames a second, 60 samples. Above 60 FPS those never add up to the
+    // 1 s (fTotalTimeThreshold:Pathfinding) an actor has to be held up for to count as stuck, and the player walks at a terminal or a power armor frame for
+    // ever. The samples now grow in number until they cover the window (1024 at most), as at 30 FPS.
+    if (ErrorFrameCurrentIndex >= ErrorBufferSize && !Buffering && fTotalTime < fTimeWindow && ErrorBufferSize < 1024)
+        ++ErrorBufferSize;
     if (ErrorFrameCurrentIndex >= ErrorBufferSize) {
         Buffering = true;
         ErrorFrameCurrentIndex = 0;
