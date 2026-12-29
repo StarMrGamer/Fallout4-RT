@@ -21,8 +21,8 @@ Like the versions before, this is **source only**: no game file, no executable, 
 - Metal mirrors what is really around it. All other surfaces keep the game's own reflections.
 - The earlier attempt ("Lite") left a pattern of specks on dark metal. This one hands its rays to NVIDIA's Ray
   Reconstruction unfiltered, and the pattern is gone.
-- One of every four pixels of metal gets a ray in each frame. The row "Metal reflection rays" gives one in two, or every pixel: steadier
-  while you look around, and dearer.
+- Every pixel of metal gets a ray in each frame. The row "Metal reflection rays" goes down to one in two or one in four: cheaper, with a
+  fine dark grain on bright metal.
 - Needs "Metal surfaces" and Ray Reconstruction, so an NVIDIA RTX card. See [`rt_reflections.md`](../port/rt_reflections.md), section 9.
 
 **The options window** (new, tried in one short session of play)
@@ -60,7 +60,7 @@ Everything else is as in 1.2.
 
 What metal reflections add to a frame. RTX 5090, 3840 x 2160, HDR, DLSS Balanced with Ray Reconstruction, all other defaults on:
 
-| Place | One ray for 4 pixels (default) | A ray for every pixel |
+| Place | One ray for 4 pixels | A ray for every pixel (default) |
 |---|---|---|
 | A petrol station outdoors | 0.24 ms | 0.27 ms |
 | A large hall indoors (ArcJet) | 0.44 ms | 0.89 ms |
@@ -69,8 +69,9 @@ What metal reflections add to a frame. RTX 5090, 3840 x 2160, HDR, DLSS Balanced
 It depends on how much metal is in view: sky, road and plants get no ray. At this resolution the reflections also take about 200 MB of
 video memory.
 
-On the walk through Boston that the README's table shows, at DLSS Quality with metal and its reflections on: 7.9 ms on average (126 fps),
-the slowest 1 % 10.1 and 10.7 ms. Two laps, not filmed; the table's own figures are 1.2's.
+On the walk through Boston that the README's table shows, at DLSS Quality with metal and its reflections on, one ray for 4 pixels: 7.9 ms on
+average (126 fps), the slowest 1 % 10.1 and 10.7 ms. Two laps, not filmed; the table's own figures are 1.2's. The walk has not been timed with a
+ray for every pixel. In one street on it, tracing took 0.34 to 0.53 ms that way, against 0.15 ms.
 
 ## Install
 
@@ -155,7 +156,7 @@ on an RTX 5090, where a whole frame takes 7 to 8 ms.
 |---|---|---|
 | Metal surfaces (restart) | **Off** | new in 1.3: bare metal is drawn as metal |
 | Reflections (restart) | **Off** | Off / On / Lite / Metal. Metal is new in 1.3 and the one to use; it needs "Metal surfaces" and Ray Reconstruction |
-| - Metal reflection rays | 1 in 4 | Every pixel / 1 in 2 / 1 in 4 |
+| - Metal reflection rays | Every pixel | Every pixel / 1 in 2 / 1 in 4 |
 
 ### Lamps
 
@@ -211,6 +212,16 @@ HDR output has no row: `F4RHI_HDR=0` in `f4rhi.ini` switches it off. [`release_d
 section 4 of `CHANGES.md` every switch. What is in the table of `rhi\options\options.h` can stand in `f4rhi.ini`; every other switch is an environment
 variable only.
 
+## Changed since the first upload
+
+- **A black patch over the Pip-Boy's screen** ([issue 5](https://github.com/theSchizz92/Fallout4-RT/issues/5)). Hands, guns and
+  everything else within about two metres came out too dark as well. It showed with the game's own ambient occlusion on
+  (`bSAOEnable=1` in `Fallout4Prefs.ini`, which every quality preset of the game sets) and NVIDIA's HBAO+ off. The fault was in our
+  Direct3D 12 layer. Seen in the game with the old and the new code: gone, at the same frame time. To get it, build `f4rhi.dll`
+  again; the executable stays as it is. With an older `f4rhi.dll`, `bSAOEnable=0` avoids it from the next start of the game.
+- **Metal reflections: a ray for every pixel is the default** (it was one in four). It takes more of the frame; "Measured" above has both. A
+  choice you have already saved in `f4rhi.ini` stays as it is.
+
 ## Known issues
 
 New in 1.3:
@@ -221,7 +232,7 @@ New in 1.3:
   "Open". This change has been compiled, but not run yet.
 - **Metal is worked out, not known.** A material can be taken for metal that is not, or the other way round. Materials that mods bring are
   judged by the same rules; no mod has been checked for it.
-- **Metal reflections with one ray in four pixels** can show a few single specks while you look around. "1 in 2" and "Every pixel" are steadier.
+- **Metal reflections with fewer rays** ("1 in 2", "1 in 4") leave a fine dark grain on bright metal. "Every pixel" does not.
 - **Metal reflections without Ray Reconstruction** fall back to a coarse form that speckles. Leave them off on a card without it.
 - The choices "On" and "Lite" of Reflections are the old attempts: On was never run in the game, Lite leaves specks on dark metal.
 - The offline tests of the ray passes have not been run again since the metal reflections got their present form.
@@ -231,9 +242,6 @@ As in 1.2:
 - **Other makers' cards:** one AMD card is known to run it, a Radeon RX 7800 XT under Linux with FSR 4. Nobody has reported AMD under
   Windows, or an Intel card. We have only tried FSR 3.1 and XeSS on an NVIDIA card ourselves. FSR 3.1 can leave a short trail behind smoke,
   fire and leaves in the wind.
-- **A black patch over the Pip-Boy's screen**, larger when zoomed in, has been reported once
-  ([issue 5](https://github.com/theSchizz92/Fallout4-RT/issues/5)). The cause is not known. We have not seen it ourselves. Our own play has
-  the game's depth of field switched off, so that is the first thing to try: `bDoDepthOfField=0` under `[Imagespace]` in `Fallout4Prefs.ini`.
 - **Dark surfaces under Ray Reconstruction**, dark metal indoors most of all, show single bright pixels for a frame
   and a slow warble. Known, not fixed.
 - **Moving shadows from outside the view** move in steps of three frames (the shadow of somebody walking behind you).

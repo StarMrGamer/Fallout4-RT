@@ -171,7 +171,7 @@ One game function was changed for it (`Main::Swap`, [2.4](#24-game-functions-cha
 | Change | Switch | Where |
 |---|---|---|
 | Metal told apart from paint, rust and wood, and drawn as metal; off by default | `F4RHI_METAL` | [3.2](#metal-told-apart-from-paint-rust-and-wood-f4rhi_metal); `materials.md` |
-| Ray-traced reflections on metal: raw rays to Ray Reconstruction, one pixel in four; off by default | `F4RHI_RTREFLECT=metal`, `F4RHI_RTREFLECT_RAYS`, `_LIMIT`, `_HIT` | [3.7](#37-reflections); `rt_reflections.md` section 9 |
+| Ray-traced reflections on metal: raw rays to Ray Reconstruction, a ray for every pixel; off by default | `F4RHI_RTREFLECT=metal`, `F4RHI_RTREFLECT_RAYS`, `_LIMIT`, `_HIT` | [3.7](#37-reflections); `rt_reflections.md` section 9 |
 | Ray Reconstruction is told how far each reflection ray went | `F4RHI_RTREFLECT_HIT` | [3.10](#310-dlss-ray-reconstruction-hdr-reflex) |
 | The options window; on by default, run in the game in one short session | `F4RHI_OPTIONS_WINDOW` | [3.13](#313-in-game-display-options) |
 | The frame counter has a row, can be switched while playing and is drawn under HDR output; off by default | `F4RHI_COUNTER` | [3.15](#315-comparison-films-a-recorded-walk-and-a-frame-counter) |
@@ -390,6 +390,18 @@ methods and 8 swap-chain methods (**A2**). Behaviour that shaped the layer:
     first version copied such buffers at every draw, which read write-combined upload memory back and cost 0.45 ms a
     frame; now a buffer seen to be too short gets memory of the declared length at its next map.
   - **Fullscreen** is a borderless window; the swap chain stays windowed.
+- **One level of a texture read while another is written (2026-12-28):** the layer took "a shader reads what the same
+  dispatch writes" by the whole texture; Direct3D 11 takes it by level and slice. The game's own ambient occlusion
+  (`bSAOEnable:Display`, on in every quality preset) builds its depth pyramid by reading one level and writing the next
+  two, so its coarse levels came out as 0, "right at the camera". Everything within about two metres was darkened: the
+  Pip-Boy's glass went black in a soft oval, menu glow included, with a clean rim. Now taken by level and slice, for
+  dispatches and for the pixel shader's unordered-access views. Not seen before because every test machine had this
+  setting at 0 (HBAO+ in its place, which was not affected). Test `S06e` in `rhi/native_test.cpp` fails with the old
+  check and passes with the new one; the suite passes, 113 of 113, in both modes. In the game (one launch, the check
+  switched back and forth, setting at 1 from the start): the glass is nearly black and hands and gun are too dark with
+  the old check, both are right with the new one, at the same frame time (7.6 ms at Red Rocket, 3840 x 2160). The
+  reporter of [issue 5](https://github.com/theSchizz92/Fallout4-RT/issues/5) saw it go with the setting at 0. The game
+  reads the setting once for this effect, when it starts.
 - **Lifecycle (A7):** minimising lost the device (the game asked for buffers of the minimised window's size); the
   layer now keeps the size in use. Window size changes, borderless fullscreen and minimise/restore ran in the game
   without device loss. Not tested: alt-tab, device removal in the game. The Direct3D debug layer was not available on
@@ -1002,11 +1014,11 @@ of it stays in the code. The full profile and water are **built, switched off**.
 
 #### The metal profile (`F4RHI_RTREFLECT=metal`, needs `F4RHI_METAL=1` and Ray Reconstruction)
 
-- **What:** surfaces whose material is metal, as whole parts, get reflection rays: one pixel in four, another each frame. The raw rays go to Ray Reconstruction
+- **What:** surfaces whose material is metal, as whole parts, get reflection rays, one for every pixel. The raw rays go to Ray Reconstruction
   with the distance each went; the pass has no filter or history of its own.
 - **Why it works where lite did not:** lite handed over one filtered ray for 16 pixels. Ray Reconstruction keeps spots of that size as detail,
   which was the blinking pattern on dark metal.
-- **How many rays** (`F4RHI_RTREFLECT_RAYS` = 4 / 2 / 1, live, menu row "Metal reflection rays"): one pixel in 4 (default), in 2, or every one, which is steadiest
+- **How many rays** (`F4RHI_RTREFLECT_RAYS` = 4 / 2 / 1, live, menu row "Metal reflection rays"): one pixel in 4, in 2, or every one (default since 28 Dec 2026: fewer left fine dark grain on bright metal), which is steadiest
   while the view turns. At 1 in 4 a lone bright ray is held to twice its brightest neighbour (`F4RHI_RTREFLECT_LIMIT`).
 - **In the game (2026-12-28, 3840 x 2160, HDR, every play feature on, DLSS balanced):** every pixel +1.06 ms in the Mass Fusion lobby, +0.89 ms in ArcJet, +0.27 ms at the
   Red Rocket station; 1 in 2 +0.74 ms, 1 in 4 +0.55 ms (lobby). Flicker standing 0.004 % against 0.192 % with lite's arrangement. `rt_reflections.md` section 9.
@@ -1907,7 +1919,7 @@ Defaults are given as full profile / lite profile where they differ.
 | `F4RHI_METAL` | 0 / 1 | 0 | — | restart | Metal told apart and drawn as metal (3.2, `materials.md`) |
 | `F4RHI_METAL_AMOUNT`, `_BODY`, `_F0`, `_GAIN`, `_VIEW` | numbers | 100, 35, 60, 5, 0 | — | live | How far metal is changed; a test view |
 | `F4RHI_RTREFLECT` | 0 / 1 / `lite` / `metal` | 0 | 0 (ini; `lite` until the last day) | restart | Ray-traced reflections (3.7) |
-| `F4RHI_RTREFLECT_RAYS` | 1 / 2 / 4 | 4 | — | live | Metal: a ray for every pixel, one in 2, one in 4 |
+| `F4RHI_RTREFLECT_RAYS` | 1 / 2 / 4 | 1 | — | live | Metal: a ray for every pixel, one in 2, one in 4 |
 | `F4RHI_RTREFLECT_LIMIT` | number | 0 (2 with `_RAYS=4`) | — | live | A ray at most so many times its brightest neighbour; 0: no limit |
 | `F4RHI_RTREFLECT_HIT` | 0 / 1 | 1 | — | live | Ray Reconstruction is told how far the rays went |
 | `F4RHI_RTREFLECT_STEADY`, `F4RHI_RTREFLECT_SOFTGATE` | 1; 1 | 0; 0 | — | — | One-ray samples limited and history kept while standing; gloss gate filtered over the surface (3.7) |
@@ -2021,9 +2033,8 @@ Defaults are given as full profile / lite profile where they differ.
 | Item | State |
 |---|---|
 | **Other makers' cards** | FSR and XeSS are built in; we tried them on an NVIDIA card. One AMD card is known to run it (Radeon RX 7800 XT, Linux, FSR 4). No report of AMD under Windows or of an Intel card ([3.10](#310-dlss-ray-reconstruction-hdr-reflex)) |
-| **Black patch over the Pip-Boy's screen** | Reported once (issue 5), not seen here, cause not known. Not tried here: the Pip-Boy with the game's depth of field on (the Pip-Boy uses the standard one, not the bokeh one) |
 | **The options window** | On by default, run in the game in one short session; F10, mouse, controller and HDR not confirmed yet ([3.13](#313-in-game-display-options)). `F4RHI_OPTIONS_WINDOW=0` brings the list of rows back |
-| **Reflections on metal** | Off by default. With one ray in four pixels single specks can show while the view turns; without Ray Reconstruction the pass falls back to a coarse form that speckles. The offline tests of the ray passes have not been run since the pass got its present form ([3.7](#37-reflections)) |
+| **Reflections on metal** | Off by default. With fewer rays than one for every pixel fine dark grain shows on bright metal; without Ray Reconstruction the pass falls back to a coarse form that speckles. The offline tests of the ray passes have not been run since the pass got its present form ([3.7](#37-reflections)) |
 | **Which materials are metal** | Worked out from the material files, with a short list of corrections. Mistakes are possible; materials brought by mods have not been checked ([3.2](#metal-told-apart-from-paint-rust-and-wood-f4rhi_metal)) |
 | **The older reflection profiles** | Off by default, still choices of the row "Reflections". Lite leaves a static speck pattern on chipped-paint dark metal; the full profile was never run in the game ([3.7](#37-reflections)) |
 | **Pip-Boy light with shadows / flashlight mode** | Shadows is the default; the row also offers "Game's own" and "Flashlight". Good with the power-armour headlamp; the real Pip-Boy light has not been tested, and with a stand-in for it the first-person hand was white ([3.6](#36-lamp-shadows-fill-lights-and-other-local-lights)) |

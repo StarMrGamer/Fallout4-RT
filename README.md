@@ -45,8 +45,9 @@ steadier frames, FSR and XeSS, the original's colours and sunbeams in ground fog
 
 One recorded walk of 81 seconds through downtown Boston at noon (Bunker Hill to Goodneighbor), played back three times on
 the same PC: RTX 5090, Ryzen 7 9800X3D, 3840 x 2160, the same game settings, filmed, no frame generation. **These are the
-figures of version 1.2.** 1.3 with metal and its reflections switched on took 7.9 ms (126 fps) on the same walk, the slowest 1 % 10.1 and
-10.7 ms (two laps, not filmed). In three places measured on their own the reflections added 0.24 to 0.55 ms a frame.
+figures of version 1.2.** 1.3 with metal and its reflections switched on, one ray for four pixels, took 7.9 ms (126 fps) on the same walk, the
+slowest 1 % 10.1 and 10.7 ms (two laps, not filmed). A ray for every pixel is now the default. In three places measured on their own that
+added 0.27 to 1.06 ms a frame, against 0.24 to 0.55 ms.
 
 | | Original renderer | 1.0 | 1.2 |
 |---|---|---|---|

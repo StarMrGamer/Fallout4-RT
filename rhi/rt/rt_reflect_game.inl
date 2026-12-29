@@ -43,8 +43,8 @@
 //   F4RHI_RTREFLECT_MAXDIST  surfaces further from the camera than this many units are left to the game (default 0: no limit) [8192]
 //   F4RHI_RTREFLECT_RRRAW    under DLSS Ray Reconstruction: 1 the raw trace is handed over (default), 0 the pass's own
 //                            accumulation and filter stay on and Ray Reconstruction gets a settled term [0]
-//   F4RHI_RTREFLECT_RAYS     with F4RHI_RTREFLECT=metal under Ray Reconstruction, live (the menu's "Metal reflection rays"): 4 one of metal's
-//                            pixels in 4 gets a ray, another each frame (default); 2 one in 2; 1 every one: steadiest while the view turns, dearest
+//   F4RHI_RTREFLECT_RAYS     with F4RHI_RTREFLECT=metal under Ray Reconstruction, live (the menu's "Metal reflection rays"): 1 every pixel of metal
+//                            gets a ray (default); 2 one in 2, another each frame; 4 one in 4: a little faster, with fine dark grain on bright metal
 //   F4RHI_RTREFLECT_LIMIT    a ray is at most so many times as bright as the brightest traced pixel around it (default 2 with RAYS=4, else 0: no limit)
 //   F4RHI_RTREFLECT_GLOSS    gloss (target 30 x) below which a surface is left to the game (default 0.3, where the game's
 //                            own cube-map term starts; 0.7 traces only polished surfaces) [0.4]
@@ -204,7 +204,7 @@ static bool ReflectInputs11(const game::RendererData* rd, const UINT* rtIds)
 static UINT ReflectRays()
 {
     static UINT v = 0; static UINT64 at = 0; if (v && g_presentIndex - at < 15) return v;
-    char e[16]; at = g_presentIndex; const int now = f4opt::Env("F4RHI_RTREFLECT_RAYS", e, sizeof e) ? atoi(e) : 4; const UINT n = now == 1 || now == 2 ? (UINT)now : 4u;
+    char e[16]; at = g_presentIndex; const int now = f4opt::Env("F4RHI_RTREFLECT_RAYS", e, sizeof e) ? atoi(e) : 1; const UINT n = now == 2 || now == 4 ? (UINT)now : 1u;
     if (n != v) Log("rt reflections: metal gets a ray for %s (F4RHI_RTREFLECT_RAYS)", n == 1 ? "every pixel" : n == 2 ? "one pixel in 2" : "one pixel in 4"); return v = n;
 }
 static bool ReflectRun12(const rtp::Frame& frame, bool reset)

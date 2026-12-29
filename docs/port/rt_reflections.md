@@ -127,7 +127,7 @@ Coverage rises from 0 to 1 over 0.1 of gloss above the threshold, so the hand-ov
 | switch | default | what |
 |---|---|---|
 | `F4RHI_RTREFLECT` | 0 | 1: on; `lite`: the cheap profile of section 8 (other defaults for the switches below, nothing else); `metal`: section 9 |
-| `F4RHI_RTREFLECT_RAYS` | 4 | with `metal` under Ray Reconstruction, live: 1 a ray for every pixel, 2 / 4 one pixel in 2 / 4 (section 9) |
+| `F4RHI_RTREFLECT_RAYS` | 1 | with `metal` under Ray Reconstruction, live: 1 a ray for every pixel, 2 / 4 one pixel in 2 / 4 (section 9) |
 | `F4RHI_RTREFLECT_LIMIT` | 2 with `_RAYS=4`, else 0 | a ray is at most so many times as bright as the brightest traced pixel around it; 0: no limit |
 | `F4RHI_RTREFLECT_HIT` | 1 | 0: Ray Reconstruction is not told how far the rays went (tests) |
 | `F4RHI_RTREFLECT_GLOSS` | 0.3 | gloss below which a surface is left to the game (0.7: polished surfaces only) |
@@ -675,7 +675,7 @@ first", was the wrong one of two.
 each went (`Reflections::HitDistance`: 0 no ray, 65504 it met nothing) with the two matrices it needs to follow what is seen
 *in* a surface as the view moves (`RrCollect`, `RrNative` in `f4rhi.cpp`).
 
-**How many rays** (`F4RHI_RTREFLECT_RAYS` = 4, the default, 2 or 1 for every pixel; live; the menu's "Metal reflection rays"). One pixel of each 2 x 1 or 2 x 2 block is traced, drawn afresh every frame; it shows its ray times
+**How many rays** (`F4RHI_RTREFLECT_RAYS` = 1 for every pixel, the default since 28 Dec 2026, 2 or 4; live; the menu's "Metal reflection rays"). One pixel of each 2 x 1 or 2 x 2 block is traced, drawn afresh every frame; it shows its ray times
 the block's size and the others show nothing. That is right on average and no two pixels ever share a ray. (A ray shared by 2 x 2 pixels was tried as well: white dots on the ceiling.) The
 trace is dispatched a thread a block, so that the card's waves are full; a thread a pixel saved next to nothing.
 One pixel in 8 was tried and dropped: it speckles visibly.
@@ -692,11 +692,17 @@ dots that last one frame, a frame, while the view turns:
 | `lite`'s arrangement on metal (4 x 4, own filter) | - | 0.17 ms | 0.192 | 1.1 |
 | every pixel | +1.06 ms | 0.87 to 1.0 ms | 0.004 | 0.2 to 0.5 |
 | 1 in 2 | +0.74 ms | 0.50 to 0.58 ms | 0.004 | 0.8 |
-| **1 in 4 with the limit** (default) | +0.55 ms | 0.32 to 0.36 ms | 0.010 | 1.0 |
+| 1 in 4 with the limit | +0.55 ms | 0.32 to 0.36 ms | 0.010 | 1.0 |
 | 1 in 4 without it | +0.55 ms | 0.32 to 0.36 ms | 0.030 | 1.0 |
 
 By eye, in motion: every pixel clean; 1 in 4 slight specks when looking around, steadier with the limit; 1 in 8 speckled. A walk through Boston at DLSS quality with 1 in 4 and the limit: average 7.94 ms,
 slowest hundredth 10.1 ms. That became the default.
+
+**Every pixel after all** (28 Dec 2026, DLSS quality with frame generation). In play 1 in 4 left fine dark grain on all metal, plainest on the canopies of the Mass Fusion building over
+burning barrels: single pixels without the reflection, others every frame, on the smooth paint and not on the rust beside it. With a ray for every pixel it was gone. The trace took 0.15 ms with
+1 in 4 and 0.34 to 0.53 ms with every pixel in that street. Contact shadows had been suspected first; switching them off changed nothing.
+Tried and dropped (2489ba38, undone): every pixel starting from the mean of the rays around it (5 x 5 pixels), the traced one adding what its own ray says beyond that. By eye as grainy as before, and
+the wider search cost about 0.15 ms more in the resolve: 0.48 ms for trace and resolve together against 0.52 with every pixel.
 
 **Cost elsewhere** (every pixel / 1 in 4): ArcJet +0.89 / +0.44 ms, the Red Rocket station outdoors +0.27 / +0.24 ms. It follows how much metal is in view: sky, road and plants get no ray.
 Textures: 206 MB (4 x 4 with its own filter: 99 MB).
