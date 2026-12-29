@@ -695,7 +695,17 @@ dots that last one frame, a frame, while the view turns:
 | 1 in 4 with the limit | +0.55 ms | 0.32 to 0.36 ms | 0.010 | 1.0 |
 | 1 in 4 without it | +0.55 ms | 0.32 to 0.36 ms | 0.030 | 1.0 |
 
-By eye, in motion: every pixel clean; 1 in 4 slight specks when looking around, steadier with the limit; 1 in 8 speckled. A walk through Boston at DLSS quality with 1 in 4 and the limit: average 7.94 ms,
+**Without Ray Reconstruction** the pass's own accumulation and filter clean up. ArcJet's hall, standing, RX 7800 XT under Linux (RADV), 2560 x 1440, FSR 4 Quality,
+two bursts of 12 frames each in one launch; flicker: the share of the pixels the reflections change that jump by more than 4 of 255 steps from one frame to the next:
+
+| One ray for | frame time | flicker there |
+|---|---|---|
+| no reflections | 15.2 ms | 3.2 / 2.5 % |
+| 4 x 4 pixels (the default before) | +1.2 ms | 2.7 / 2.8 % |
+| 2 x 2 (the default now) | +2.5 ms | 1.9 / 1.6 % |
+| every pixel | +7.5 ms | 1.8 / 1.7 % |
+
+With Ray Reconstruction, by eye, in motion: every pixel clean; 1 in 4 slight specks when looking around, steadier with the limit; 1 in 8 speckled. A walk through Boston at DLSS quality with 1 in 4 and the limit: average 7.94 ms,
 slowest hundredth 10.1 ms. That became the default.
 
 **Every pixel after all** (28 Dec 2026, DLSS quality with frame generation). In play 1 in 4 left fine dark grain on all metal, plainest on the canopies of the Mass Fusion building over

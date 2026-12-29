@@ -87,9 +87,11 @@ static void ReflectRead()
     const bool lite = rfl.lite = EnvIs("F4RHI_RTREFLECT", "lite");   // the cheap profile: other defaults, nothing else
     const bool ggx = EnvIs("F4RHI_GGX", "1") || EnvIs("F4RHI_GGX", "2");
     if (lite) { s.glossMin = 0.4f; rfl.ratio = 4; s.rayLength = 4096.0f; s.maxDist = 8192.0f; s.missKeep = true; s.pick = true; s.wideMoments = true; s.ground = false; s.shadedKeep = 0.5f; rfl.rrRaw = false; if (ggx) { s.envGain = 0; s.envScaleWeight = true; } }
+    // (One ray for 2 x 2 pixels where the pass's own filter cleans up, so without Ray Reconstruction: as steady as a ray for every pixel at a third of its cost, where 4 x 4 flickers
+    // half as much again. ArcJet's hall, RX 7800 XT.)
     // Metal alone, whole surfaces (rt_reflect.hlsl REFL_METAL): the cheap profile's rays with the surfaces chosen by F4RHI_METAL's marks; metal floors as well (a pavement has no mark).
     rfl.metal = s.metal = EnvIs("F4RHI_RTREFLECT", "metal");
-    if (rfl.metal) { s.glossMin = 0.1f; s.glossFade = 0.25f; rfl.ratio = 4; s.rayLength = 4096.0f; s.maxDist = 8192.0f; s.missKeep = true; s.pick = true; s.wideMoments = true; s.shadedKeep = 0.5f; s.history = 64; if (ggx) { s.envGain = 0; s.envScaleWeight = true; }
+    if (rfl.metal) { s.glossMin = 0.1f; s.glossFade = 0.25f; rfl.ratio = 2; s.rayLength = 4096.0f; s.maxDist = 8192.0f; s.missKeep = true; s.pick = true; s.wideMoments = true; s.shadedKeep = 0.5f; s.history = 64; if (ggx) { s.envGain = 0; s.envScaleWeight = true; }
         if (!EnvIs("F4RHI_METAL", "1")) Log("rt reflections: F4RHI_RTREFLECT=metal without F4RHI_METAL=1: no surface is marked, nothing will be traced"); }
     rfl.rawRatio = rfl.metal ? 1 : rfl.ratio;   // under Ray Reconstruction: a ray for every pixel, no filter of our own. (One ray for 4 x 4 pixels, filtered, was handed over before: the model took
                                                 // what was left of the noise, soft spots four pixels wide, for detail of the surface and kept it: dots along every edge and groove, blinking.)

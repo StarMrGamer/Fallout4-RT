@@ -1013,7 +1013,7 @@ Metal).** The rest of this section is the way there. The lite profile was built,
 the play configuration and then taken out again because of a speck pattern on dark metal (see "Shelved" below). All
 of it stays in the code. The full profile and water are **built, switched off**. Check **R12**; document `rt_reflections.md` (last section).
 
-#### The metal profile (`F4RHI_RTREFLECT=metal`, needs `F4RHI_METAL=1` and Ray Reconstruction)
+#### The metal profile (`F4RHI_RTREFLECT=metal`, needs `F4RHI_METAL=1`; made for Ray Reconstruction, works without it)
 
 - **What:** surfaces whose material is metal, as whole parts, get reflection rays, one for every pixel. The raw rays go to Ray Reconstruction
   with the distance each went; the pass has no filter or history of its own.
@@ -1023,6 +1023,7 @@ of it stays in the code. The full profile and water are **built, switched off**.
   while the view turns. At 1 in 4 a lone bright ray is held to twice its brightest neighbour (`F4RHI_RTREFLECT_LIMIT`).
 - **In the game (2026-12-28, 3840 x 2160, HDR, every play feature on, DLSS balanced):** every pixel +1.06 ms in the Mass Fusion lobby, +0.89 ms in ArcJet, +0.27 ms at the
   Red Rocket station; 1 in 2 +0.74 ms, 1 in 4 +0.55 ms (lobby). Flicker standing 0.004 % against 0.192 % with lite's arrangement. `rt_reflections.md` section 9.
+- **Without Ray Reconstruction (AMD, Intel):** the pass's own filter cleans up, one ray for 2 x 2 rendered pixels (`F4RHI_RTREFLECT_RES`; it was 4 x 4). `rt_reflections.md` section 9.
 
 #### The full profile (`F4RHI_RTREFLECT=1`; built, switched off)
 
@@ -1928,7 +1929,7 @@ Defaults are given as full profile / lite profile where they differ.
 | `F4RHI_RTREFLECT_LIMIT` | number | 0 (2 with `_RAYS=4`) | — | live | A ray at most so many times its brightest neighbour; 0: no limit |
 | `F4RHI_RTREFLECT_HIT` | 0 / 1 | 1 | — | live | Ray Reconstruction is told how far the rays went |
 | `F4RHI_RTREFLECT_STEADY`, `F4RHI_RTREFLECT_SOFTGATE` | 1; 1 | 0; 0 | — | — | One-ray samples limited and history kept while standing; gloss gate filtered over the surface (3.7) |
-| `F4RHI_RTREFLECT_RES` | 1 / 2 / 4 | 2 / 4 | — | — | One ray per N x N pixels |
+| `F4RHI_RTREFLECT_RES` | 1 / 2 / 4 | 2 (lite 4) | — | — | One ray per N x N pixels |
 | `F4RHI_RTREFLECT_GLOSS` | 0..1 | 0.3 / 0.4 | — | — | Least gloss traced |
 | `F4RHI_RTREFLECT_RAYLEN`, `_MAXDIST` | units | 16384 / 4096; ? / 8192 | — | — | Ray length; distance from the camera traced |
 | `F4RHI_RTREFLECT_MISSKEEP`, `_ENVONLY`, `_GROUND`, `_SHADED` | 0 / 1; 0..1 | 0 / 1; 0 / 1; 1 / 0; 1 / 0.5 | — | — | Misses keep the cube map; cube-mapped surfaces only; ground traced; share an off-screen hit takes |
