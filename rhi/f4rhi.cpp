@@ -5917,7 +5917,10 @@ static int RtNextRun(const game::RendererData* rd, const UINT* rtIds, const UINT
         if (own) rn.passes.Begin(rt.list.Get(), f);
         if (cacheNow) rn.cache.Update(rt.list.Get(), rn.passes);   // before either indirect pass shades a hit
         if (want & 1) rn.passes.Shadow(rt.list.Get());
-        if ((want & 2) && !rn.useRestir) rn.passes.Gi(rt.list.Get());
+        if ((want & 2) && !rn.useRestir) {   // F4RHI_GI_SPOTS: rtp::Settings::giSpots (0: off; default 1), read again now and then
+            static UINT n = 0; if (!(n++ & 15)) { char e[16]; const float k = GetEnvironmentVariableA("F4RHI_GI_SPOTS", e, sizeof e) ? (float)atof(e) : 1.0f; rn.passes.settings.giSpots = k >= 0 && k <= 63 ? k : 1.0f; }
+            rn.passes.Gi(rt.list.Get());
+        }
         if ((want & 2) && rn.useRestir) {   // ReSTIR GI in place of Gi(), before End: with NRD on, its denoiser hook hands the reservoirs' light to rn.passes.NrdRadiance
             rtp::RestirView v; v.jitter[0] = f.c.jitter[0]; v.jitter[1] = f.c.jitter[1]; v.clipHasJitter = true;   // rtp::Constants' jitter as it is (integration_w3.md section 3)
             rn.restir.Render(rt.list.Get(), f, v);

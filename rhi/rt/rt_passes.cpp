@@ -342,7 +342,7 @@ void Passes::Denoise(ID3D12GraphicsCommandList4* list, const char* what, UINT sc
     UINT skipped = ~1u; UINT& ranAt = own ? ownAt_[sun ? 0 : 1] : skipped; const bool gap = own && ranAt + 1 != cur_; ranAt = cur_;   // did not run last frame (NRD had the signal, or the textures are new): no history
     { Tex* srv[kSrvs - 4] = { &geo[c], &geo[p], &raw, &hist[p], &mom[p], nullptr }; Tex* uav[kUavs] = { &hist[c], &mom[c], &filt[0] };
       snprintf(name, sizeof name, "%s temporal", what);
-      Dispatch(list, P_TEMPORAL, name, w, h, srv, uav, scale, maxHistory, clampK, nullptr, d | (gap ? 1u : 0u)); }
+      Dispatch(list, P_TEMPORAL, name, w, h, srv, uav, scale, maxHistory | (hist == giHist_ ? (UINT)(settings.giSpots * 4) << 16 : 0u), clampK, nullptr, d | (gap ? 1u : 0u)); }
     for (UINT i = 0; i < iterations; ++i) {
         Tex* srv[kSrvs - 4] = { &geo[c], nullptr, &filt[i & 1], nullptr, nullptr, nullptr }; Tex* uav[kUavs] = { &filt[(i & 1) ^ 1], nullptr, nullptr };
         snprintf(name, sizeof name, "%s atrous %u", what, i);

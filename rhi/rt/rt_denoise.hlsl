@@ -7,7 +7,7 @@
 //   frame's moments (mean and mean square of luma), t_geo / t_geoPrev this and last frame's geometry at this pass's
 //   resolution, t_motion the game's motion vectors (full resolution).
 //   u_0 new accumulation, u_1 new moments, u_2 the atrous filter's first input (rgb, a = variance of the accumulated value).
-//   p_b most frames to accumulate; p_c (float) how many standard deviations of this frame's 5x5 neighbourhood the
+//   p_b most frames to accumulate (bits 0..15; 16..23 see "white spot" below); p_c (float) how many standard deviations of this frame's 5x5 neighbourhood the
 //   history may differ from its mean before it is clamped (0: no clamp) - this is what stops ghosting when the light
 //   changes without the surface moving (a character's shadow leaving a wall). With p_d bit 1 (indirect light) p_c
 //   counts standard errors of the neighbourhood's mean instead, against the history's own mean there (see below).
@@ -23,14 +23,15 @@ float3 Signal(int2 q) { float4 v = t_a.Load(int3(q, 0)); return (p_d & 16) ? v.a
 
 // A group's 8 x 8 pixels and the two around them, read once for the group instead of 25 times a pixel.
 groupshared float4 s_near[144];   // rgb signal, a: 1 where there is a surface
+groupshared float4 s_nearGeo[144];   // t_geo there (filled for the indirect light only)
 [numthreads(8, 8, 1)]
 void temporal(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 {
     int2 px = id.xy; int2 size = PassSize(), corner = int2(group.xy * 8) - 2;
     for (uint t = thread; t < 144; t += 64) {
-        int2 q = corner + int2(t % 12, t / 12); float4 v = 0;
-        if (all(q >= 0) && all(q < size) && t_geo.Load(int3(q, 0)).w > 0) v = float4(Signal(q), 1);
-        s_near[t] = v;
+        int2 q = corner + int2(t % 12, t / 12); float4 v = 0, gv = 0;
+        if (all(q >= 0) && all(q < size)) { gv = t_geo.Load(int3(q, 0)); if (gv.w > 0) v = float4(Signal(q), 1); }
+        s_near[t] = v; if (p_b >> 16) s_nearGeo[t] = gv;
     }
     GroupMemoryBarrierWithGroupSync();
     if (px.x >= size.x || px.y >= size.y) return;
@@ -45,6 +46,27 @@ void temporal(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thr
         m1 += v.rgb; m2 += v.rgb * v.rgb; n += 1;
     }
     m1 /= n; m2 /= n; float3 sd = sqrt(max(0, m2 - m1 * m1));
+
+    // p_b bits 16..23 (indirect light, in quarters; 0: off): one ray in a hundred finds something very bright, and that
+    // sample is a white spot for as long as the history is short. What a sample has above so many times the mean of its
+    // neighbours on the same surface is taken off it and shared out over them: every pixel gets the mean of what its
+    // neighbours have too much. The light stays (cutting it off darkens the picture), the spot does not.
+    float lum = Luma(raw);   // (of the sample as traced: the filter below is steered by the true variance)
+    if (p_b >> 16) {
+        float3 view0 = ViewDir(float2(px * p_a) + 0.5); float slope = max(abs(dot(geo.xyz, view0)), 0.05), sum = 0, cnt = 0; float sumAll = 0, cntAll = 0; uint mask = 0, maskAll = 0; int i = 0;
+        for (int y1 = -2; y1 <= 2; ++y1) for (int x1 = -2; x1 <= 2; ++x1, ++i) {
+            float4 gq = s_nearGeo[at + y1 * 12 + x1]; if (i == 12 || gq.w <= 0) continue;
+            float lq = Luma(s_near[at + y1 * 12 + x1].rgb); maskAll |= 1u << i; sumAll += lq; cntAll += 1;
+            if (dot(gq.xyz, geo.xyz) < 0.8 || abs(gq.w - geo.w) > geo.w * (0.01 + 6.0 * p_a * g_invSize.y / slope)) continue;
+            mask |= 1u << i; sum += lq; cnt += 1;
+        }
+        if (cnt < 6) { mask = maskAll; sum = sumAll; cnt = cntAll; }   // (a blade of grass, a twig: hardly any neighbours of its own, so whatever is around it)
+        if (cnt >= 3) {
+            float limit = (p_b >> 16) * 0.25 * sum / cnt + 1e-4; float3 over = raw * max(0, 1 - limit / max(lum, 1e-6)), spread = over;
+            for (i = 0; i < 25; ++i) if (mask & (1u << i)) { float3 cq = s_near[at + (i / 5 - 2) * 12 + i % 5 - 2].rgb; spread += cq * max(0, 1 - limit / max(Luma(cq), 1e-6)); }
+            raw += spread / (cnt + 1) - over;
+        }
+    }
 
     // where this surface was last frame
     // The motion vector is the surface point's previous position minus its present one, both without the projection's
@@ -96,7 +118,7 @@ void temporal(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thr
             hist += t_b.Load(int3(q, 0)) * wj; mom += t_c.Load(int3(q, 0)).xy * wj; w += wj;
         }
     }
-    float len = 0; float lum = Luma(raw);
+    float len = 0;
     float3 color = raw; float2 moments = float2(lum, lum * lum);
     if (w > 0.01) {
         hist /= w; mom /= w; len = hist.a;
@@ -126,7 +148,7 @@ void temporal(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint thr
         float a = 1 / (len + 1);
         color = lerp(hist.rgb, raw, a); moments = lerp(mom, moments, a);
     }
-    len = min(len + 1, float(p_b));
+    len = min(len + 1, float(p_b & 0xffff));
     float var = max(0, moments.y - moments.x * moments.x);
     if (len < 4) var = max(var, Luma(sd * sd));
     u_0[px] = float4(color, len); u_1[px] = float4(moments, 0, 0);

@@ -98,6 +98,7 @@ struct Settings {
     UINT shadowHistory = 24, giHistory = 48;      // most frames accumulated
     UINT shadowAtrous = 3, giAtrous = 4;          // filter iterations (steps 1, 2, 4, ...)
     float shadowClamp = 1.0f, giClamp = 4.0f;     // history clamp (0: off). Shadows: in standard deviations of the neighbourhood's samples. Indirect light: in standard errors of the neighbourhood's mean, against the history's mean there
+    float giSpots = 1.0f;               // indirect light: what a sample has above this many times its neighbours' mean is shared out over them (0: off, up to 63; steps of a quarter)
     float shadowSigma = 3.0f, giSigma = 4.0f;     // luma edge-stopping, in standard deviations
     bool atrousSkipFlat = false;        // the shadow filter passes a pixel through when nothing in its 3x3 is uncertain (fully lit or fully dark): the result differs by under 0.001 and most of a shadow picture costs one tap instead of 25
     // NVIDIA's NRD in place of the denoiser above (rt_nrd.h; needs Passes::nrd and denoise). Off by default.

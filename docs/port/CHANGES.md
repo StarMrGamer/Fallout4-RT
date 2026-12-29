@@ -1700,6 +1700,7 @@ are missing from it.
 | `F4RHI_DLSS_RR_HEADROOM` | 1 | 0 | 1 (set line; built into the release) | — | With HDR output, Ray Reconstruction's round trip keeps highlights up to the display's peak; nothing without both |
 | `F4RHI_DLSS_RR_HUE` | 0 to 100 | 60 | — | live | How far Ray Reconstruction's input goes to linear light by one factor for the three channels; 0: each by its own |
 | `F4RHI_HDR_COLOUR` | 0 to 100 | 100 | — | live | HDR highlights keep the hue and saturation of the SDR picture |
+| `F4RHI_GI_SPOTS` | 0 to 63 | 1 | — | live | Own denoiser: what a sample of indirect light has above this many times its neighbours' mean is shared out over them, so rare bright samples make no white spots (0: off) |
 | `F4RHI_GI_SUNSCALE` | 0 to 4 | 1 | 2.3 | live | Strength of bounced sunlight. Above 1 the even sky light outdoors goes down to 0.9 unless `F4RHI_GI_AMBSCALE` is set |
 | `F4RHI_GI_COLOUR` | 0 to 100 | 50 | 55 | live | Bounced light: 100 its own colour, 0 the hue of the game's ambient |
 | `F4RHI_FAR_COLOUR` | 0.5 to 1.5 | 1.25 | — | live | Saturation of distant sunlit surfaces |
