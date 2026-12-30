@@ -44,7 +44,7 @@ animation bugs of the original game, and takes in four of StarMrGamer's pull req
 - **The options window shows only what your card can use.** Ray Reconstruction has a row on cards that run it, Ray Regeneration on cards that
   run that one. If only a file or the driver is missing, the row stays and says so.
 
-With Ray Reconstruction on, none of these changes the picture.
+With Ray Reconstruction on, none of these change the picture.
 
 ### For every card
 
