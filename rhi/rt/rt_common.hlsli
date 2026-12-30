@@ -42,6 +42,7 @@ cbuffer RtCb : register(b0)
     // spatial reuse: how far a neighbour may be, in pixels; most frames a reservoir counts for; a denoised share above 1 - snap is 1; the source radius the player's own body is shadowed with (0: as everything else)
 };
 cbuffer PassCb : register(b1) { uint p_a, p_b, p_c, p_d; }   // per dispatch; meaning in each shader
+#define RT_HAND 0x100u   // p_d of the sun's and the indirect light's trace: this signal goes to a denoiser that wants raw samples (rtp::Settings::outside; docs\port\fsr_rayregen.md): white noise, one sample a pixel, and in alpha how far the ray went (65504: it met nothing)
 
 #define RT_FLAG_SUN        1u   // the sun lights hits (off in plain interiors)
 #define RT_FLAG_FEEDBACK   2u   // hits visible last frame pick up last frame's indirect light (further bounces)
@@ -184,9 +185,10 @@ float3 ShadingNormal(uint2 px) { return (g_flags & RT_FLAG_GEO_NORMAL) ? DecodeN
 // and across samples: sample n of dimension dim at a pixel.
 static const float kAlpha[6] = { 0.7548776662, 0.5698402910, 0.8191725134, 0.6710436067, 0.5497004779, 0.3819660113 };
 uint Pcg(uint v) { v = v * 747796405u + 2891336453u; uint w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u; return (w >> 22u) ^ w; }
+static bool g_white = false;   // as RT_FLAG_WHITE_NOISE, for one dispatch (RT_HAND)
 float Rand(uint2 px, uint n, uint dim)
 {
-    if (g_flags & RT_FLAG_WHITE_NOISE) return float(Pcg(px.x + Pcg(px.y + Pcg(n + Pcg(dim)))) >> 8) * (1.0 / 16777216.0);
+    if (g_white || (g_flags & RT_FLAG_WHITE_NOISE)) return float(Pcg(px.x + Pcg(px.y + Pcg(n + Pcg(dim)))) >> 8) * (1.0 / 16777216.0);
     uint2 at = (px + uint2(dim * 17, dim * 29)) & 63;
     return frac(t_blue.Load(int3(at, 0)) * (255.0 / 256.0) + float(n & 0xffff) * kAlpha[dim]);
 }

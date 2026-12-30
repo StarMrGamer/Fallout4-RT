@@ -102,6 +102,8 @@ inline const PlayValue* PlaySwitches(int* count)
         { "F4RHI_MENUSCALE", "1" },            // the pause menu fills the screen under a render scale
         { "F4RHI_UMBRA_NOSHADOW", "1" }, { "F4RHI_UMBRA_JOBS", "6" },   // the game's visibility query: none for the shadow view, six tiles
         { "F4RHI_TEX_THREADS", "4" },          // streamed textures unpacked on four helper threads (rhi\hitch\tex_ahead.inl); needs the executable that asks for it
+        { "F4RHI_SPRINTCAM", "1" },            // the first-person camera stays smooth above 500 units a second (rhi\camera\bumps.inl)
+        { "F4RHI_STUCKFIX", "1" }, { "F4RHI_TWICEFIX", "1" }, { "F4RHI_TPOSEFIX", "1" }, { "F4RHI_WALKFIX", "1" }, { "F4RHI_RELOADFIX", "1" }, { "F4RHI_LANDFIX", "1" },   // animation faults of the original game (rhi\gamefix)
     };
     *count = (int)(sizeof k / sizeof k[0]); return k;
 }
@@ -115,7 +117,7 @@ struct MenuPlace { const char* name; const char* under; };
 inline const MenuPlace* MenuOrder(int* count)
 {
     static const MenuPlace k[] = {
-        { "F4RHI_DLSS", "" }, { "F4RHI_UPSCALER", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR_HUE", "F4RHI_DLSS_RR" }, { "F4RHI_DLSS_HDR", "F4RHI_DLSS" },
+        { "F4RHI_DLSS", "" }, { "F4RHI_UPSCALER", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR", "F4RHI_DLSS" }, { "F4RHI_DLSS_RR_HUE", "F4RHI_DLSS_RR" }, { "F4RHI_RAYREGEN", "F4RHI_DLSS" }, { "F4RHI_DLSS_HDR", "F4RHI_DLSS" },
         { "F4RHI_FG", "" }, { "F4RHI_FPSCAP", "" }, { "F4RHI_REFLEX", "" }, { "F4RHI_COUNTER", "" },
         { "F4RHI_SHADOWS", "" }, { "F4RHI_SOFTSHADOWS", "F4RHI_SHADOWS" }, { "F4RHI_CASTER_RANGE", "F4RHI_SHADOWS" },
         { "F4RHI_GI", "" }, { "F4RHI_GI_SUNSCALE", "F4RHI_GI" }, { "F4RHI_GI_INDOORS", "F4RHI_GI" }, { "F4RHI_GI_COLOUR", "F4RHI_GI" },
@@ -133,12 +135,13 @@ inline const MenuPlace* MenuOrder(int* count)
 #define F4OPT(name, label, group, type, cls, lo, hi, step, choices, labels, builtin, text) { name, label, group, type, cls, lo, hi, step, choices, labels, builtin, text, "", false, "", false, "", false, false }
 struct Table
 {
-    enum { MAX = 64 }; Option o[MAX]; int count; SRWLOCK lock; char path[MAX_PATH]; bool fileRead; bool dirty = false; bool defaults = false; bool seeded[32] = {}; char extra[2048];   // defaults: StartDefaults ran (the play values are in effect); seeded: which of PlaySwitches it put into the environment   // dirty: a change waits for Flush   // extra: lines of the file that are not ours to interpret, kept on save
+    enum { MAX = 96, SWITCHES = 64 }; Option o[MAX]; int count; SRWLOCK lock; char path[MAX_PATH]; bool fileRead; bool dirty = false; bool defaults = false; bool seeded[SWITCHES] = {}; char extra[2048];   // defaults: StartDefaults ran (the play values are in effect); seeded: which of PlaySwitches it put into the environment   // dirty: a change waits for Flush   // extra: lines of the file that are not ours to interpret, kept on save
     Table() : o{
         F4OPT("F4RHI_DLSS", "DLSS", "Upscaling", CHOICE, RESTART, 0, 0, 0, "0|quality|balanced|performance|dlaa", "Off|Quality|Balanced|Performance|DLAA (native)", "0", "NVIDIA DLSS super resolution in place of the game's anti-aliasing, and the resolution the world is rendered at."),
         F4OPT("F4RHI_UPSCALER", "Upscaler", "Upscaling", CHOICE, RESTART, 0, 0, 0, "dlss|fsr|xess", "NVIDIA DLSS|AMD FSR|Intel XeSS", "dlss", "Whose upscaler is used, in the mode the DLSS row names. FSR and XeSS run on cards of every maker; Ray Reconstruction needs DLSS. One that cannot run here is replaced by one that can."),
         F4OPT("F4RHI_DLSS_RR", "Ray Reconstruction", "Upscaling", TOGGLE, RESTART, 0, 1, 1, "", "", "0", "NVIDIA's network cleans up the ray-traced light, in place of our own filters. Needs DLSS."),
         F4OPT("F4RHI_DLSS_RR_HUE", "True colours in shade (%)", "Upscaling", SLIDER, LIVE, 0, 100, 5, "", "", "60", "How closely light bounced into the shade keeps the colour of the surface it falls on. Lower is more vivid: yellows turn orange and reds go deep. Needs Ray Reconstruction."),
+        F4OPT("F4RHI_RAYREGEN", "Ray Regeneration", "Upscaling", CHOICE, LIVE, 0, 0, 0, "0|nolamps|1", "Off|Without lamps|All", "0", "AMD's network cleans up the ray-traced light, in place of our own filters: sun shadows, bounced light and reflections, and the lamps, which cost the most. Needs a Radeon RX 9000."),
         F4OPT("F4RHI_DLSS_HDR", "Upscale before effects", "Upscaling", TOGGLE, LIVE, 0, 1, 1, "", "", "0", "The upscaler works on the scene's own light, before bloom, tone map and depth of field. A steadier picture, smoother skies and true black in dark rooms, which look darker for it. Needs DLSS."),
         F4OPT("F4RHI_HDR", "HDR output", "Display", CHOICE, RESTART, 0, 0, 0, "0|1|scrgb", "Off|HDR10|scRGB", "0", "The picture in HDR while HDR is on in Windows for this display. Off: the normal picture, HDR in Windows or not. With HDR off in Windows this row changes nothing."),
         F4OPT("F4RHI_HDR_PAPERWHITE", "HDR paper white (nits)", "Display", SLIDER, RESTART, 40, 1000, 10, "", "", "200", "Brightness of white in the scene under HDR."),
@@ -162,8 +165,8 @@ struct Table
         F4OPT("F4RHI_LIGHTFILL", "Fill lights", "Ray tracing", CHOICE, RESTART, 0, 0, 0, "0|1|2|3|4", "As any light|Lit, not shadowed|Dimmed|Removed|Shadowed softly", "3", "What happens to the game's invisible fill lights under lamp shadows."),
         F4OPT("F4RHI_LIGHTFILL_SCALE", "Fill-light level", "Ray tracing", SLIDER, LIVE, 0, 4, 0.05, "", "", "0.25", "Brightness of the game's invisible helper lights, which light rooms without a lamp to be seen. Lower is darker and truer."),
         F4OPT("F4RHI_RTTRANSMIT", "Light through thin surfaces", "Ray tracing", CHOICE, RESTART, 0, 0, 0, "0|1|2", "Off|Foliage|Foliage and sheets", "0", "Leaves and thin sheets let part of the light through."),
-        F4OPT("F4RHI_RTREFLECT", "Reflections", "Ray tracing", CHOICE, RESTART, 0, 0, 0, "0|1|lite|metal", "Off|On|Lite|Metal", "0", "Ray-traced reflections. Lite: shiny cube-mapped surfaces only, one ray for 4 x 4 pixels, short rays. Metal: metal alone, whole parts of it, cleaned up by Ray Reconstruction (needs Metal surfaces)."),
-        F4OPT("F4RHI_RTREFLECT_RAYS", "Metal reflection rays", "Ray tracing", CHOICE, LIVE, 0, 0, 0, "1|2|4", "Every pixel|1 in 2|1 in 4", "1", "How many of metal's pixels get a reflection ray each frame. Every pixel is clean; fewer rays are a little faster and leave fine grain on bright metal. Needs Reflections: Metal and Ray Reconstruction."),
+        F4OPT("F4RHI_RTREFLECT", "Reflections", "Ray tracing", CHOICE, RESTART, 0, 0, 0, "0|1|lite|metal", "Off|All glossy surfaces|Lite|Metal", "0", "Ray-traced reflections. All glossy surfaces: floors and paint as well as metal, but less steady on metal than Metal. Lite: shiny cube-mapped surfaces only, short rays. Metal: metal alone, whole parts of it (needs Metal surfaces)."),
+        F4OPT("F4RHI_RTREFLECT_RAYS", "Metal reflection rays", "Ray tracing", CHOICE, LIVE, 0, 0, 0, "1|2|4", "Every pixel|1 in 2|1 in 4", "1", "How many of metal's pixels get a reflection ray each frame. Every pixel is clean; fewer rays are a little faster and leave fine grain on bright metal. Needs Reflections: Metal. Without Ray Reconstruction, 1 in 2 is 1 in 4."),
         F4OPT("F4RHI_GGX", "GGX lighting", "Ray tracing", CHOICE, RESTART, 0, 0, 0, "0|1|2", "Off|On|Comparison (numpad + steps through the sets)", "0", "Replacement light shaders with GGX highlights. 2 is a developer comparison mode and is not offered in menus."),
         F4OPT("F4RHI_CASTERS", "Shadow caster feed", "Ray tracing", TOGGLE, RESTART, 0, 1, 1, "", "", "0", "Objects outside the view still cast ray-traced shadows."),
         F4OPT("F4RHI_CASTER_RANGE", "Caster range (units)", "Ray tracing", SLIDER, LIVE, 1000, 40000, 500, "", "", "10000", "How far away things outside the picture still cast shadows into it. 70 units are about a metre."),
@@ -263,6 +266,18 @@ struct Table
 inline Table& T() { static Table t; return t; }
 
 // GetEnvironmentVariableA for a switch that may be in the table. Same return values and last error.
+// A switch that is no option of the table: the environment, else a line NAME=VALUE of f4rhi.ini (which keeps such lines). Its length, 0: neither.
+inline DWORD Line(const char* name, char* buf, DWORD size)
+{
+    if (const DWORD n = GetEnvironmentVariableA(name, buf, size)) return n < size ? n : 0;
+    const size_t w = strlen(name); if (size) buf[0] = 0;
+    for (const char* p = T().extra; *p; ) {
+        const char* const end = p + strcspn(p, "\r\n");
+        if (!_strnicmp(p, name, w) && p[w] == '=') { const size_t n = (size_t)(end - p) - w - 1; if (!n || n >= size) return 0; memcpy(buf, p + w + 1, n); buf[n] = 0; return (DWORD)n; }
+        p = end + strspn(end, "\r\n");
+    }
+    return 0;
+}
 inline DWORD Env(const char* name, char* buf, DWORD size)
 {
     Table& t = T(); Option* o = t.Find(name);
@@ -279,6 +294,18 @@ inline DWORD Env(const char* name, char* buf, DWORD size)
     const DWORD len = (DWORD)strlen(v);
     if (!buf || size <= len) return len + 1;
     memcpy(buf, v, len + 1); SetLastError(ERROR_SUCCESS); return len;
+}
+
+// Another list of choices for a row, for this PC's card (cards.h kFewer): gone is no value of the row any more, and wherever it was set, instead counts. For a RESTART option, before anything reads it.
+// values null: the table's own list again (tests).
+inline bool Narrow(const char* name, const char* values, const char* names, const char* text, const char* gone, const char* instead)
+{
+    Table& t = T(); Option* const o = t.Find(name); if (!o) return false; static struct { const char* values; const char* names; const char* text; } own[Table::MAX] = {}; auto& w = own[o - t.o]; bool was = false;
+    if (!w.values) w = { o->choices, o->choiceLabels, o->text };
+    char e[VALUE] = ""; const DWORD n = values ? GetEnvironmentVariableA(name, e, sizeof e) : 0; if (n && n < sizeof e && !_stricmp(e, gone)) { SetEnvironmentVariableA(name, instead); was = true; }
+    AcquireSRWLockExclusive(&t.lock); o->choices = values ? values : w.values; o->choiceLabels = values ? names : w.names; o->text = values ? text : w.text;
+    if (values && o->hasBoot && !_stricmp(o->boot, gone)) { strcpy_s(o->boot, instead); was = true; } if (values && o->hasSaved && !_stricmp(o->saved, gone)) strcpy_s(o->saved, instead);
+    ReleaseSRWLockExclusive(&t.lock); return was;
 }
 
 inline int Count() { return T().count; }
@@ -363,7 +390,7 @@ inline bool StartDefaults()
     DWORD n = GetEnvironmentVariableA("F4RHI_DEFAULTS", e, sizeof e); if (n && n < sizeof e && e[0] == '0') return false;
     n = GetEnvironmentVariableA("F4RHI_MODE", e, sizeof e); if (n && (n >= sizeof e || _stricmp(e, "native"))) return false;
     Table& t = T(); int count = 0; const PlayValue* k = PlaySwitches(&count);
-    for (int i = 0; i < count && i < 32; ++i) {
+    for (int i = 0; i < count && i < Table::SWITCHES; ++i) {
         SetLastError(ERROR_SUCCESS);
         if (GetEnvironmentVariableA(k[i].name, nullptr, 0) || GetLastError() != ERROR_ENVVAR_NOT_FOUND) continue;
         t.seeded[i] = SetEnvironmentVariableA(k[i].name, k[i].value) != 0;
@@ -379,7 +406,7 @@ inline void StopDefaults()
 {
     Table& t = T(); if (!t.defaults) return;
     int count = 0; const PlayValue* k = PlaySwitches(&count);
-    for (int i = 0; i < count && i < 32; ++i) if (t.seeded[i]) { SetEnvironmentVariableA(k[i].name, nullptr); t.seeded[i] = false; }
+    for (int i = 0; i < count && i < Table::SWITCHES; ++i) if (t.seeded[i]) { SetEnvironmentVariableA(k[i].name, nullptr); t.seeded[i] = false; }
     t.defaults = false;
 }
 inline bool DefaultsOn() { return T().defaults; }

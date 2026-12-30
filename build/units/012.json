@@ -5015,6 +5015,8 @@
 }
 ],
 "symbols":{
+"__imp_GetModuleHandleA":"0x142c173c0",
+"__imp_GetProcAddress":"0x142c17498",
 "??0BSGamepadDevice@f4m_141b31cf0@@QEAA@XZ":"0x141b2e200",
 "??2@YAPEAX_K@Z":"0x1400030d0",
 "??_7BSPCGamepadDevice@f4m_141b31cf0@@6B@":"0x142e0e5d8",

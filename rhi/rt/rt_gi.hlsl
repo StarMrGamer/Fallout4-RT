@@ -7,7 +7,8 @@
 //   makes later frames carry further bounces. A miss returns the game's ambient for that direction (the sky outdoors,
 //   the cell's ambient indoors).
 //   Output u_0: rgb = the cosine-weighted mean of incoming radiance. This is the quantity the game's ambient amb(N) is:
-//   surface colour times it is the reflected indirect light. a = mean hit distance (0 for all misses).
+//   surface colour times it is the reflected indirect light. a = mean hit distance (0 for all misses). With RT_HAND in
+//   p_d (AMD's Ray Regeneration): white noise, and a miss is as far as a half float goes.
 //   t_geo: full-resolution geometry; t_geoPrev: last frame's half-resolution geometry; t_a: last frame's result (half);
 //   t_b: last frame's lit picture at full resolution (RT_FLAG_LIT; see Shade).
 //
@@ -83,6 +84,7 @@ void trace(uint3 id : SV_DispatchThreadID)
     if (px.x >= (uint)g_size.x || px.y >= (uint)g_size.y) return;
     float3 pos;
     if (!SurfaceAt(px, pos)) { u_0[hp] = 0; return; }
+    const bool hand = (p_d & RT_HAND) != 0; if (hand) g_white = true;
     float3 n = ShadingNormal(px);
     if ((g_flags & RT_FLAG_CACHE) && c_debug) { float3 e; u_0[hp] = CacheLight(pos, n, 0x80038000u, e) ? float4(e, 1) : float4(0.25, 0, 0.25, 0); return; }   // (debug: the cache at the visible surface; magenta where it has no answer)
     float3 from = pos + n * Bias(length(pos - g_cameraPos));
@@ -92,7 +94,7 @@ void trace(uint3 id : SV_DispatchThreadID)
         float3 d = CosineSample(n, float2(Rand(hp, k, 0), Rand(hp, k, 1)));
         RtHit h; float3 c;
         if (Closest(from, d, 0, g_giRayLength, h)) { c = Shade(hp, k, from + d * h.t, d, h); tSum += h.t; }
-        else { c = Sky(d); if (g_flags & RT_FLAG_OCCLUDER_DIST) tSum += min(g_giRayLength, 60000.0); }   // (for NRD a miss is a far hit, not "no distance")
+        else { c = Sky(d); if (hand) tSum += 65504.0; else if (g_flags & RT_FLAG_OCCLUDER_DIST) tSum += min(g_giRayLength, 60000.0); }   // (for NRD a miss is a far hit, not "no distance")
         float l = Luma(c); if (l > g_giClamp) c *= g_giClamp / l;   // one very bright sample would take seconds to fade
         sum += c;
     }

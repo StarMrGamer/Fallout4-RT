@@ -274,7 +274,7 @@ PsOut main(float4 svPosition : SV_Position)
     float k = hair ? 0.0 : material.z * 100.0;
     float behind = albedo.w;
 #if DF_MODEL != 0
-    if (MetalMark(behind) >= 0.0) behind = 0.0;      // a mark (metal.hlsli), not light from behind
+    if (MetalMarked(behind)) behind = 0.0;      // a mark (metal.hlsli), not light from behind
 #endif
     diffuseSum += C * (albedo.xyz * behind) * saturate(-NL);
     diffuseSum += C * max(saturate((k + NL) / (k + 1.0)) - nl, 0.0) * albedo.xyz;

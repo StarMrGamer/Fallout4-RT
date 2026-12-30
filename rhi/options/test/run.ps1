@@ -31,9 +31,14 @@ if (Test-Path $Dll) {
     cmd /c ('"' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" >nul && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 "' + $here + '\dll_test.cpp" /Fo"' + $two + '\\" /Fe"' + $two + '\dll_test.exe"')
     if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE)" }
     & (Join-Path $two 'dll_test.exe'); if ($LASTEXITCODE) { $failed++ }
+    # the log's first line names the version of rhi\version.h (a DLL built from another state of the tree fails here)
+    $version = if ((Get-Content (Join-Path (Split-Path -Parent (Split-Path -Parent $here)) 'version.h') -Raw) -match 'F4RHI_VERSION "([^"]+)"') { $Matches[1] }; $first = Get-Content (Join-Path $two 'f4rhi.log') -TotalCount 1
+    if (-not $version -or $first -notmatch ('f4rhi ' + [regex]::Escape($version) + ' loaded \(')) { Write-Host "FAIL: the log begins with '$first', not with version $version"; $failed++ } else { Write-Host "version: $first" }
     cmd /c ('"' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" >nul && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 "' + $here + '\window_test.cpp" /Fo"' + $two + '\\" /Fe"' + $two + '\window_test.exe"')
     if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE)" }
     & (Join-Path $two 'window_test.exe'); if ($LASTEXITCODE) { $failed++ }
+    cmd /c ('"' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" >nul && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 "' + $here + '\card_test.cpp" /Fo"' + $two + '\\" /Fe"' + $two + '\card_test.exe" /link dxgi.lib user32.lib')   # (to be started by hand, for the card in this PC: see its head)
+    if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE)" }
 } else { Write-Host "no f4rhi.dll at $Dll, so the exports and the menu rows were NOT tested" }
 Write-Host '--- f4rhi.ini as saved:'; Write-Host $text
 if ($failed) { throw "options test: $failed failure(s)" } else { Write-Host 'options test: all phases passed' }

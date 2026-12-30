@@ -8,6 +8,7 @@
 struct MetalPixel { float amount; float f0; float3 tint; };   // amount 0..1; tint: the colour of what it reflects
 
 float MetalMark(float alpha) { float k = floor(alpha * 255.0 + 0.5) - 224.0; return k >= 0.0 && k < 12.0 ? k : -1.0; }
+bool MetalMarked(float alpha) { float k = floor(alpha * 255.0 + 0.5) - 224.0; return k >= 0.0 && k < 13.0; }   // the last one: metal that keeps its look, marked for the denoisers alone
 
 MetalPixel MetalOf(float4 albedo, float strength, float4 knobs)   // albedo as its sRGB view gives it (linear)
 {

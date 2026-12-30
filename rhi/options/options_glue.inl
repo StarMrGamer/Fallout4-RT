@@ -20,7 +20,7 @@ static bool OptionApply(int, const char* name, const char* value)
     if (!strcmp(n, "LOADSCALE")) { g_loadScale.asked = -1; return true; }       // (a bracket already open closes on its own state: stage 2 looks at `saved`)
     if (!strcmp(n, "PIPBOYSCALE")) { g_menuScale.pipAsked = -1; return true; }
     if (!strcmp(n, "POSTSCALE")) { g_menuScale.postAsked = -1; return true; }
-    for (const char* k : { "WAVES", "FOG_BRIGHT", "FOG_FAR", "FOG_STYLE", "AIR", "AIR_WARM", "GRASS_FAR", "CLASSIC", "CLASSIC_SELF", "CLASSIC_WASD", "CLASSIC_CLEANSTEP", "CLASSIC_SECTIONS", "CLASSIC_BOUNCES", "CLASSIC_PIPLIGHT", "HDR_COLOUR", "FAR_COLOUR", "GI_COLOUR", "GI_SUNSCALE", "DLSS_RR_HUE", "COUNTER" }) if (!strcmp(n, k)) return true;   // (read again within half a second, through f4opt::Env)
+    for (const char* k : { "WAVES", "FOG_BRIGHT", "FOG_FAR", "FOG_STYLE", "AIR", "AIR_WARM", "GRASS_FAR", "CLASSIC", "CLASSIC_SELF", "CLASSIC_WASD", "CLASSIC_CLEANSTEP", "CLASSIC_SECTIONS", "CLASSIC_BOUNCES", "CLASSIC_PIPLIGHT", "HDR_COLOUR", "FAR_COLOUR", "GI_COLOUR", "GI_SUNSCALE", "DLSS_RR_HUE", "RAYREGEN", "COUNTER" }) if (!strcmp(n, k)) return true;   // (read again within half a second, through f4opt::Env)
     if (!strncmp(n, "FOV_", 4)) { fovopt::again = true; return true; }
     if (!strcmp(n, "FLARESCALE")) { g_flareAsked = -1; return true; }
     if (!strcmp(n, "DLSS_HDR")) return true;   // (DlssHdrPresent reads it again within a quarter of a second)
@@ -111,7 +111,7 @@ static bool IngameAsked() { static int v = -1; if (v < 0) v = EnvIs("F4RHI_OPTIO
 static int IngameOption(int row, bool gameplay = false)
 {
     const f4opt::Table& t = f4opt::T(); if (row < 0) return -1;
-    auto offered = [&t, gameplay](int i) { return (!t.o[i].offer || t.o[i].offer[0]) && !strcmp(t.o[i].group, "Gameplay") == gameplay; };   // (the table's "not offered in menus" mark)
+    auto offered = [&t, gameplay](int i) { return (!t.o[i].offer || t.o[i].offer[0]) && !strcmp(t.o[i].group, "Gameplay") == gameplay && cards::Shows(t.o[i].name); };   // (the table's "not offered in menus" mark; what only another maker's cards can run)
     auto shown = [&](int i) { if (i < 0 || !offered(i)) return false; if (t.o[i].cls == f4opt::LIVE) return true; for (const char* name : kIngameRestart) if (!strcmp(name, t.o[i].name)) return true; return false; };
     int n = 0; const f4opt::MenuPlace* k = f4opt::MenuOrder(&n);
     auto placed = [&](int i) { for (int p = 0; p < n; ++p) if (!strcmp(k[p].name, t.o[i].name)) return true; return false; };

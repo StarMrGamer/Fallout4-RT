@@ -1,11 +1,11 @@
 # System requirements
 
 For players who want to know whether a PC can run this build of Fallout 4 (1.10.163 with the Direct3D 12 renderer,
-ray-traced lighting, DLSS, FSR or XeSS, and HDR). State: version 1.3; the measurements are those of version 1.2.
+ray-traced lighting, DLSS, FSR or XeSS, and HDR). State: version 1.4; the measurements are those of version 1.2.
 
-**Please read first:** the build has only been run on one PC (GeForce RTX 5090, Ryzen 7 9800X3D, 32 GB, 3840 x 2160).
+**Please read first:** we have run the build on one PC only (GeForce RTX 5090, Ryzen 7 9800X3D, 32 GB, 3840 x 2160).
 What the software needs is certain. Which cards are fast enough is an estimate from those measurements and published
-card comparisons. We have tried nothing below an RTX 5090, and no AMD or Intel card.
+card comparisons. We have tried nothing below an RTX 5090, and no AMD or Intel card; what is said about AMD cards comes from players.
 
 ## At a glance
 
@@ -28,22 +28,25 @@ All three columns assume ray tracing on. The frame rates and the choice of card 
 | The game | Your own copy of Fallout 4 for PC, version 1.10.163 | Nothing runs |
 | Direct3D 12 renderer | A card and driver with Direct3D 12 | The game runs on its original Direct3D 11 renderer, and says so once |
 | Ray-traced shadows, lamps and indirect light | DirectX Raytracing 1.1: GeForce RTX, Radeon RX 6000 or newer, Intel Arc | The game's own lighting |
-| DLSS and Ray Reconstruction (metal reflections need it too) | GeForce RTX, driver 537.20 or newer | FSR or XeSS where its file is there, otherwise the game's own anti-aliasing at full resolution; and the build's own noise filter |
+| DLSS and Ray Reconstruction | GeForce RTX, driver 537.20 or newer | FSR or XeSS where its file is there, otherwise the game's own anti-aliasing at full resolution; and the build's own noise filter |
 | FSR | Any card that runs the Direct3D 12 renderer; AMD's two files | The next upscaler that can run |
+| Ray Regeneration | Radeon RX 9000; AMD's third file, `amd_fidelityfx_denoiser_dx12.dll` | The build's own noise filter |
 | XeSS | Shader model 6.4: GeForce RTX, Radeon RX 6000 or newer, Intel Arc; Intel's file | The next upscaler that can run |
 | Reflex | GeForce card and driver | No effect |
 | HDR | An HDR display with HDR switched on in Windows | Normal picture |
 
 ## AMD and Intel cards
 
-They have what the renderer and the ray tracing ask for. One is known to run it: a Radeon RX 7800 XT (version 1.2, Linux with Proton,
-2560 x 1440 with FSR 4 Quality), with 12 to 16 ms a frame in three places since its owner's change to the ray shaders, which 1.3 has. We have none ourselves. In place of DLSS there
+They have what the renderer and the ray tracing ask for. Two are known to run it. A Radeon RX 7800 XT (Linux with Proton, 2560 x 1440 with FSR 4
+Quality) takes 12 to 16 ms a frame in three places. A Radeon RX 9070 XT (Windows) gives 51 to 56 frames a second on a walk past Faneuil Hall at
+3840 x 2160 with FSR Quality and metal reflections. We have none ourselves, and nobody has reported an Intel card. In place of DLSS there
 is AMD's FSR (any card with Direct3D 12) and Intel's XeSS (shader model 6.4 or newer), chosen with the setting "Upscaler"
 (options window, page "Performance") and tried here on a GeForce card only. If DLSS is the choice and the card has none, the build takes XeSS on an
 Intel card and FSR on any other. Each needs its maker's file beside the game (`docs/port/upscalers.md`); without one,
 every pixel is drawn at full resolution, which needs more power for the same frame rate.
 
-The noise in the traced light is then removed by the build's own filter, as Ray Reconstruction is NVIDIA's. As a first
+The noise in the traced light is then removed by the build's own filter, as Ray Reconstruction is NVIDIA's. A Radeon RX 9000 can use AMD's
+Ray Regeneration instead (off at first, `docs/port/fsr_rayregen.md`). As a first
 guess, a Radeon RX 6700 XT (12 GB) for 1920 x 1080 with ray tracing. A slower card should do better with ray tracing
 off.
 

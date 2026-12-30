@@ -6,6 +6,7 @@
 #include <intrin.h>
 #include <emmintrin.h>
 #include <string.h>
+#include "f4rhi_ids.h"   // F4RHI: the ID lists looked up with less waiting (F4RHI_IDLOOKUP)
 
 // @f4 0x14280a160
 namespace f4m_14280a160 {
@@ -97,9 +98,19 @@ struct IDRange {
   }
 };
 extern IDRange DAT_1467222c0;
+extern F4RHI_IDs::Table DAT_1438c78a8;                      // F4RHI: Get3DForID's map
+extern "C" extern const unsigned int DAT_142e0a930[];       // F4RHI: BSCRC32's table
 void FUN_14280a160(CullManager *manager) {
   FUN_1400244d0(&DAT_1467222a0, 0);
   const IDRange &ids = DAT_1467222c0;
+  if (F4RHI_IDs::On()) {   // F4RHI: the same objects in the same order
+    F4RHI_IDs::ForEach<NiAVObject>(
+        ids.begin().ptr, ids.count.size, DAT_14672228a, DAT_1438c78a8, DAT_142e0a930,
+        [manager](unsigned, NiAVObject *object) {
+          if (object && !(object->flagBytes[0] & 1) && object->visible())
+            FUN_141cccc30(manager, object, object->worldBound, 0);
+        });
+  } else
   for (auto &&it = ids.begin(), &&end = ids.end(); it != end; ++it) {
     unsigned id = *it;
     unsigned group = id >> 24;

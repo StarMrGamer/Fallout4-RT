@@ -516,14 +516,16 @@ static bool RrAsked() { static int v = -1; if (v < 0) v = EnvIs("F4RHI_DLSS_RR",
 extern "C" { static bool RrActive(); }   // Ray Reconstruction is what the upscaler's slot runs this frame (defined beside g_dlssOn, inside the exports' extern "C" block)
 // <<< F4RHI_DLSS_RR
 
+static const char kNgxProject[] = "7d1c2b7e-6a54-4e0f-9b0e-f4a1c0de0001"; static bool g_ngxStarted = false;   // (tried to, at least: options\cards.inl)
 static void ProbeDlss(ID3D11Device* device, UINT width, UINT height)
 {
+    g_ngxStarted = true;
     wchar_t dir[MAX_PATH]; DWORD n = GetModuleFileNameW(nullptr, dir, MAX_PATH);
     while (n && dir[n - 1] != L'\\') --n;
     dir[n] = 0;   // NGX writes its own logs here
     // A project id of our own (any GUID-formatted string) with the "custom engine" type: no NVIDIA-issued application id.
-    NVSDK_NGX_Result r = g.mode == 3 ? NVSDK_NGX_D3D12_Init_with_ProjectID("7d1c2b7e-6a54-4e0f-9b0e-f4a1c0de0001", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "0.1", dir, g.device12.Get())
-                                     : NVSDK_NGX_D3D11_Init_with_ProjectID("7d1c2b7e-6a54-4e0f-9b0e-f4a1c0de0001", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "0.1", dir, device);
+    NVSDK_NGX_Result r = g.mode == 3 ? NVSDK_NGX_D3D12_Init_with_ProjectID(kNgxProject, NVSDK_NGX_ENGINE_TYPE_CUSTOM, "0.1", dir, g.device12.Get())
+                                     : NVSDK_NGX_D3D11_Init_with_ProjectID(kNgxProject, NVSDK_NGX_ENGINE_TYPE_CUSTOM, "0.1", dir, device);
     if (NVSDK_NGX_FAILED(r)) { Log("DLSS: NGX init failed, 0x%08x", (unsigned)r); return; }
     if (NVSDK_NGX_FAILED(r = g.mode == 3 ? NVSDK_NGX_D3D12_GetCapabilityParameters(&g_ngx) : NVSDK_NGX_D3D11_GetCapabilityParameters(&g_ngx)) || !g_ngx) { Log("DLSS: no capability parameters, 0x%08x", (unsigned)r); return; }
     int available = 0, needsDriver = 0, init = 0; unsigned major = 0, minor = 0;
@@ -730,7 +732,7 @@ static HRESULT DepthViewPipeline()
     if (FAILED(hr = g.device12->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&dv.pso)))) return hr;
     D3D12_DESCRIPTOR_HEAP_DESC h = {}; h.NumDescriptors = 1; h.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
     if (FAILED(hr = g.device12->CreateDescriptorHeap(&h, IID_PPV_ARGS(&dv.rtvHeap)))) return hr;
-    h.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; h.NumDescriptors = 4; h.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    h.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; h.NumDescriptors = 5; h.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;   // 0 depth, 1 normals, 2 motion vectors, 3 the cut-out atlas, 4 what a compute pass writes (the sun shafts)
     return g.device12->CreateDescriptorHeap(&h, IID_PPV_ARGS(&dv.srvHeap));
 }
 
@@ -833,6 +835,7 @@ static void TestSettings(bool first)
 static bool RayViewReady();                       // pipeline and buffers exist
 static void RayViewBuild(const RayViewArgs& a);   // records this frame's acceleration structure builds on g.list
 static void RayViewBind(const RayViewArgs& a);    // pipeline state and root arguments for the draw
+static bool RayViewEmpty(const char* who);        // after RayViewBuild: no object in the scene, so no ray may be traced this frame; the list has been run and the pass is over
 static void AtlasService();                       // Direct3D 11: draws newly seen cut-out textures into the atlas (before the depth copy's signal)
 static void AtlasUse(bool use);                   // Direct3D 12: the atlas into and out of its shader-resource state
 static void CutoutsBind(UINT firstParam);         // root arguments t3 and t4
@@ -912,7 +915,7 @@ static int DepthViewDraw(ID3D11Texture2D* depth, ID3D11Texture2D* backBuffer, in
     subq::Wait(g.queue.Get(), g.fence12.Get(), copied);
     if (mode == 4 && !RayViewReady()) return 0;
     g.allocator->Reset(); subq::BeforeReset(g.list.Get()); g.list->Reset(g.allocator.Get(), dv.pso.Get());
-    if (mode == 4) RayViewBuild(*ray);
+    if (mode == 4) { RayViewBuild(*ray); if (RayViewEmpty("shadow mask")) return apply ? 1 : 0; }   // (nothing in the scene: everything is lit, the light targets stay as they are)
     Transition(dv.depth12.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     Transition(dv.out12.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_RENDER_TARGET);
     if (mode == 4) AtlasUse(true);
@@ -954,6 +957,8 @@ static int DepthViewDraw(ID3D11Texture2D* depth, ID3D11Texture2D* backBuffer, in
 // ---------------------------------------------------------------------------------------------------------------------
 // ray tracing on the Direct3D 12 device: acceleration structures and an inline ray query pass.
 // ---------------------------------------------------------------------------------------------------------------------
+#include "version.h"
+#include "out/build_id.h"        // F4RHI_COMMIT: written by build.ps1, "" outside a git clone
 #include "out/raytest_vs.h"
 #include "out/raytest_ps.h"   // kRayTestPs: shaders\raytest.hlsl compiled by build.ps1 with dxc
 
@@ -3377,7 +3382,8 @@ static void RayViewBuild(const RayViewArgs& a)
     if (SceneCheckOn()) { SceneCheck(n); if (!n) ++g_scCount[3]; }   // hitch-s1b: F4RHI_SCENECHECK   // w3-tlas: [3]
     if (n) {
         D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS in = {}; in.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
-        in.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD; in.NumDescs = n; in.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+        in.Flags = EnvIs("F4RHI_TLASTRACE", "0") ? D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD : D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;   // F4RHI_TLASTRACE=0: as before (docs/port/integration_switches.md)
+        in.NumDescs = n; in.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
         in.InstanceDescs = scene.instanceBuffer->GetGPUVirtualAddress();
         D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info = {};
         rt.device->GetRaytracingAccelerationStructurePrebuildInfo(&in, &info);
@@ -3496,6 +3502,20 @@ static void RayViewBuild(const RayViewArgs& a)
         for (int i = 0; i < scene.accumulatorCount; ++i) Log("ray view: accumulator %p mode %u: %llu registrations", scene.accumulators[i].p, scene.accumulators[i].mode, scene.accumulators[i].count);
         scene.accumulatorCount = 0;
     }
+}
+
+// The scene is empty in the first frames after a loading screen: nothing has been drawn yet, and `scene.tlasAddress` is 0. A ray
+// traced against address 0 hits nothing on an NVIDIA card; a Radeon RX 9070 XT stops (0x887a0006, issues 14 and 17: the sun shafts,
+// the only pass that also traces where the sky is, on their first frame). So no pass traces then. What the scene build put into the
+// list is still run.
+static bool RayViewEmpty(const char* who)
+{
+    if (scene.tlasAddress) return false;
+    static int said = 0; if (said < 8) { ++said; Log("%s: nothing is in the ray tracing scene yet, no ray is traced in this frame (present %llu)", who, (unsigned long long)g_presentIndex); }
+    g_gpuTime.Resolve(g.list.Get()); HRESULT hr = g.list->Close(); if (FAILED(hr)) { Log("%s: list Close -> 0x%08lx", who, hr); return true; }
+    ID3D12CommandList* lists[] = { g.list.Get() }; subq::Execute(g.queue.Get(), 1, lists);
+    const UINT64 drawn = ++g.fenceValue; subq::Signal(g.queue.Get(), g.fence12.Get(), drawn); dv.lastSubmitted = drawn; g_gpuTime.Submitted(drawn);
+    return true;
 }
 
 static void RayViewBind(const RayViewArgs& a)
@@ -4098,6 +4118,8 @@ static void FwdClear();   // forward surfaces (F4RHI_DXIL_RT), further down
 static void FogTick();   // F4RHI_FOG_FAR, further down
 namespace metal { static void Start(); static void Tick(); static float knobs[4]; } static void ColourTick(); static float g_bounceGrey = 0; static float g_rrHue = 1;   // F4RHI_HDR_COLOUR, F4RHI_FAR_COLOUR, F4RHI_GI_COLOUR (1 - the share), further down
 namespace fovopt { static void Tick(); }      // F4RHI_FOV_FIRST, F4RHI_FOV_THIRD: camera/fov.inl
+namespace bumps { static void Tick(); }       // F4RHI_SPRINTCAM: camera/bumps.inl
+namespace stuck { static void Tick(); } namespace tpose { static void Tick(); } namespace walk { static void Tick(); } namespace reload { static void Tick(); } namespace landed { static void Tick(); } namespace twice { static void Tick(); }   // faults of the original game: gamefix/
 namespace fargrass { static void Tick(); }   // F4RHI_GRASS_FAR: grass/far_grass.inl
 extern "C++" { namespace campath { static void Tick(); static void Counter(const game::RendererData* rd); static bool WalkTo(const char* s); static bool Holding(); } namespace optwin { static void Frame(const game::RendererData* rd); static void FrameStart(); static bool Console(const char* c); } }   // F4RHI_PATH, F4RHI_COUNTER: camera/path.inl; options/options_window.inl
 static void TexRangeTick(); static void VramTick();   // F4RHI_TEX_RANGE and F4RHI_VRAM_MB, further down
@@ -4120,7 +4142,7 @@ static void PostScalePresent();   // dlss/menu_scale.inl (F4RHI_POSTSCALE, F4RHI
 __declspec(dllexport) void __stdcall F4RHI_Frame(void* rendererData, void* renderTargetManager, void* mainContext)
 {
     joblog::FrameMark jobFrame; hitchrep::Frame(); hitch::Scope hsFrame(hitch::kDllOther);   // hitch: the frame's line, then this function's own time
-    scenejobs::FeedArm(); loadhold::Frame(); gameload::Frame(); FogTick(); ColourTick(); metal::Tick(); VramTick(); TexRangeTick(); fargrass::Tick(); fovopt::Tick(); campath::Tick(); classic::Frame();   // hitch
+    scenejobs::FeedArm(); loadhold::Frame(); gameload::Frame(); FogTick(); ColourTick(); metal::Tick(); VramTick(); TexRangeTick(); fargrass::Tick(); fovopt::Tick(); bumps::Tick(); stuck::Tick(); tpose::Tick(); walk::Tick(); reload::Tick(); landed::Tick(); twice::Tick(); campath::Tick(); classic::Frame();   // hitch
     { static bool profAsked = false; if (!profAsked && OnMainThread()) { profAsked = true; if (EnvIs("F4RHI_PROFILE", "1")) prof::Start(); } }
     { static bool stacksAsked = false; if (!stacksAsked) { stacksAsked = true; char t[16]; if (GetEnvironmentVariableA("F4RHI_STACKS", t, sizeof t) && atoi(t) > 0) prof::StartStacks(atoi(t)); } }
     static int on = 0; static bool wasDown = false, said = false, envRead = false;
@@ -5081,7 +5103,7 @@ __declspec(dllexport) int __cdecl F4RHI_LocalLights(int stage, void* lights, int
         subq::Wait(g.queue.Get(), g.fence12.Get(), copied);
         memcpy(ll.lightsAt, rel, sizeof(float) * 4 * n);
         g.allocator->Reset(); subq::BeforeReset(g.list.Get()); g.list->Reset(g.allocator.Get(), ll.pso.Get());
-        RayViewBuild(ray);
+        RayViewBuild(ray); if (RayViewEmpty("local lights")) return 0;   // (the lights are drawn as the game draws them)
         Transition(dv.depth12.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         Transition(ll.mask12.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_RENDER_TARGET); AtlasUse(true);
         D3D12_VIEWPORT vp = { 0, 0, (float)dv.width, (float)dv.height, 0, 1 }; D3D12_RECT sc = { 0, 0, (LONG)RenderW(), (LONG)RenderH() };
@@ -5166,7 +5188,10 @@ __declspec(dllexport) int __cdecl F4RHI_LocalLights(int stage, void* lights, int
 // One full-screen ray tracing pass in the middle of the game's frame: Direct3D 11 copies the depth and signals, Direct3D 12
 // builds the scene (if this frame has not yet), draws with `pso` into `target12`, signals; Direct3D 11 waits for it.
 // `c24`: the 24 root constants (b0). The root signature is the scene's (depth table, scene, constants).
-static bool TracePass(ID3D11Texture2D* depth, const RayViewArgs& ray, ID3D12PipelineState* pso, ID3D12Resource* target12, D3D12_CPU_DESCRIPTOR_HANDLE rtv, const float* c24, const char* gpuName = "trace pass", const D3D12_RECT* runOn = nullptr, UINT constants = 24)   // runOn: the pixels the pass is run for when not the rendered rectangle (the sun shafts' packed trace)
+// `compute`: the pass is a compute shader; then its root signature has the same five parameters and u0 in the table (descriptor 4,
+// a view of `target12`), and `rtv` is not used.
+struct TraceCompute { ID3D12RootSignature* root; UINT groups[2]; };
+static bool TracePass(ID3D11Texture2D* depth, const RayViewArgs& ray, ID3D12PipelineState* pso, ID3D12Resource* target12, D3D12_CPU_DESCRIPTOR_HANDLE rtv, const float* c24, const char* gpuName = "trace pass", const D3D12_RECT* runOn = nullptr, UINT constants = 24, const TraceCompute* compute = nullptr)   // runOn: the pixels the pass is run for when not the rendered rectangle (the sun shafts' packed trace)
 {
     HRESULT hr;
     AtlasService();
@@ -5186,8 +5211,21 @@ static bool TracePass(ID3D11Texture2D* depth, const RayViewArgs& ray, ID3D12Pipe
     UINT64 copied = ++g.fenceValue; Signal11(copied); g.context11->Flush();
     subq::Wait(g.queue.Get(), g.fence12.Get(), copied);
     subq::BeforeReset(g.list.Get()); g.list->Reset(List12Allocator(), pso);   // (no wait for our previous list: RayViewBuild waits for last frame's when it builds)
-    RayViewBuild(ray);
+    RayViewBuild(ray); if (RayViewEmpty(gpuName)) return false;
     g_gpuTime.Begin(g.list.Get(), gpuName);
+    if (compute) {
+        const D3D12_RESOURCE_STATES read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, rest = D3D12_RESOURCE_STATE_COMMON, write = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        Transition(dv.depth12.Get(), rest, read); Transition(target12, rest, write); if (scene.atlas12) Transition(scene.atlas12.Get(), rest, read);
+        ID3D12DescriptorHeap* heaps[] = { dv.srvHeap.Get() }; g.list->SetDescriptorHeaps(1, heaps);
+        g.list->SetPipelineState(pso); g.list->SetComputeRootSignature(compute->root);
+        g.list->SetComputeRootDescriptorTable(0, dv.srvHeap->GetGPUDescriptorHandleForHeapStart());
+        g.list->SetComputeRootShaderResourceView(1, scene.tlasAddress);
+        g.list->SetComputeRoot32BitConstants(2, constants, c24, 0);
+        const D3D12_GPU_VIRTUAL_ADDRESS pool = scene.uvPool->GetGPUVirtualAddress();   // as CutoutsBind
+        g.list->SetComputeRootShaderResourceView(3, scene.infoBuffer ? scene.infoBuffer->GetGPUVirtualAddress() : pool); g.list->SetComputeRootShaderResourceView(4, pool);
+        g.list->Dispatch(compute->groups[0], compute->groups[1], 1);
+        Transition(dv.depth12.Get(), read, rest); Transition(target12, write, rest); if (scene.atlas12) Transition(scene.atlas12.Get(), read, rest);
+    } else {
     Transition(dv.depth12.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     Transition(target12, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_RENDER_TARGET); AtlasUse(true);
     D3D12_VIEWPORT vp = { 0, 0, (float)dv.width, (float)dv.height, 0, 1 }; D3D12_RECT sc = { 0, 0, (LONG)RenderW(), (LONG)RenderH() };
@@ -5202,6 +5240,7 @@ static bool TracePass(ID3D11Texture2D* depth, const RayViewArgs& ray, ID3D12Pipe
     g.list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST); g.list->DrawInstanced(3, 1, 0, 0);
     Transition(dv.depth12.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
     Transition(target12, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COMMON); AtlasUse(false);
+    }
     g_gpuTime.End(g.list.Get(), gpuName); g_gpuTime.Resolve(g.list.Get());
     if (FAILED(hr = g.list->Close())) { Log("trace pass: list Close -> 0x%08lx", hr); return false; }
     ID3D12CommandList* lists[] = { g.list.Get() }; subq::Execute(g.queue.Get(), 1, lists);
@@ -5312,6 +5351,8 @@ struct RtNext {
 static RtNext rn;
 static void Crumb(ID3D12GraphicsCommandList* l, const char* name);   // (hitch-s1d, defined above RtNextRun: the reflection pass names its dispatches too)
 #include "rt/rt_reflect_game.inl"   // ray-traced reflections (F4RHI_RTREFLECT): ReflectInputs11, ReflectRun12, ReflectCompose, ReflectKeepScene
+#include "rt/rt_rayregen_game.inl"  // AMD's Ray Regeneration as the denoiser (F4RHI_RAYREGEN): RayRegenInputs11, RayRegenBegin, RayRegenEnd, RayRegenLamps
+#include "options/cards.inl"   // which maker's denoiser this card can run, for the options' rows
 struct CameraMore { float viewMat[16]; float unjittered[16]; };
 static bool ReadCameraMore(int entry, CameraMore* o)   // the same cache entry ReadCameraCache picked: its view matrix (+0x50) and unjittered view-projection (+0x110)
 {
@@ -5869,6 +5910,7 @@ static int RtNextRun(const game::RendererData* rd, const UINT* rtIds, const UINT
         g.context11->CopyResource(dv.extra11[i].Get(), extraSrc[i]);
     }
     if ((want & 16) && !ReflectInputs11(rd, rtIds)) want &= ~16;
+    RayRegenInputs11(rd, rtIds, want);
     AtlasService(); TableService();
     if (LodAlphaService()) g_lodAlpha.bind = true;   // F4RHI_LODCASTERS_TREES
     if (dv.src != depth || !dv.srcSrv) {
@@ -5894,6 +5936,8 @@ static int RtNextRun(const game::RendererData* rd, const UINT* rtIds, const UINT
     if (scene.tlasAddress && scene.instBuffer) {
         // constants
         rtp::Frame f; rtp::Constants& c = f.c;
+        rn.passes.settings.scatter = !EnvIs("F4RHI_RTSCATTER", "0");   // the light's filters in grass and other tangles (rt_denoise.hlsl); live, so that one launch can show both
+        { char e[16]; const float k = GetEnvironmentVariableA("F4RHI_GI_SPOTS", e, sizeof e) ? (float)atof(e) : 1.0f; rn.passes.settings.giSpots = k >= 0 && k < 1000 ? k : 1.0f; }   // rare bright samples of the bounced light are shared out over their neighbours (0: off); live too
         memcpy(c.clipToWorld, ray.clipToWorld, 64);
         // view space of the normal target -> scene space: the transpose of the rotation in the game's view matrix, read the
         // way its view-projection matrix was (reading 1: as stored, for column vectors; 2: transposed)
@@ -5995,6 +6039,7 @@ static int RtNextRun(const game::RendererData* rd, const UINT* rtIds, const UINT
         { rtp::CacheSettings& s = rn.cache.settings; s.nearOn = s.placesOn = outdoors; if (outdoors) { const covered::Places& p = covered::now; for (int i = 0; i < 3; ++i) s.nearAt[i] = p.feet[i] - cam.posAdjust[i]; memcpy(s.placesAt, p.corner, sizeof s.placesAt); s.placesCell = p.cell; memcpy(s.places, p.bits, sizeof s.places); } }
         if (cacheNow && rn.cacheSpace != g_spaceFrame + 1) { rn.cacheSpace = g_spaceFrame + 1; rn.cache.Reset(); }   // another interior: its cells lie in the same numbers as the last one's
         if (cacheNow) { c.ambT[3] *= rn.cacheAmb; c.offscreenBounce *= rn.cacheAmb; rn.cache.Attach(f, cam.posAdjust); }   // (scene space + PosAdjust = the world, where the cells stay put)
+        if (own) RayRegenBegin(rt.list.Get(), want);
         if (own) rn.passes.Begin(rt.list.Get(), f);
         if (cacheNow) rn.cache.Update(rt.list.Get(), rn.passes);   // before either indirect pass shades a hit
         if (want & 1) rn.passes.Shadow(rt.list.Get());
@@ -6003,10 +6048,13 @@ static int RtNextRun(const game::RendererData* rd, const UINT* rtIds, const UINT
             rtp::RestirView v; v.jitter[0] = f.c.jitter[0]; v.jitter[1] = f.c.jitter[1]; v.clipHasJitter = true;   // rtp::Constants' jitter as it is (integration_w3.md section 3)
             rn.restir.Render(rt.list.Get(), f, v);
         }
-        if (own) rn.passes.End(rt.list.Get());
+        const bool held = own && rn.passes.settings.giHold;   // Ray Regeneration takes the indirect light and the reflections in one call: the first waits for the second's rays
+        if (own && !held) rn.passes.End(rt.list.Get());
         if (rn.passes.nrd && !rn.nrd.Ready() && !rn.nrdLost) { rn.nrdLost = true; Log("rt passes: NRD stopped (%s); the passes' own denoiser runs from here", rn.nrd.Error()); }
         rn.kept = f; rn.preparedAt = g_presentIndex + 1; rn.cameraEntry = pick.picked; memcpy(rn.eyeNow, eye, sizeof eye); memcpy(rn.posAdjustNow, cam.posAdjust, sizeof rn.posAdjustNow);
         if ((want & 16) && !ReflectRun12(f, !continued || jumped)) want &= ~16;   // reflections: on this list, after the other passes; the jitter is f.c.jitter (one convention: integration_w3.md section 3)
+        if (held) { rn.passes.GiFinish(rt.list.Get()); rn.passes.End(rt.list.Get()); }
+        RayRegenEnd();
         auto out = [&](ID3D12Resource* from, ID3D12Resource* to) {   // the results stay the passes' own (history); the Direct3D 11 side reads a copy
             Transition(from, kRead, D3D12_RESOURCE_STATE_COPY_SOURCE); Transition(to, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
             D3D12_TEXTURE_COPY_LOCATION dst = {}, src = {}; dst.pResource = to; src.pResource = from; const D3D12_BOX box = { 0, 0, 0, RenderW(), RenderH(), 1 };   // only what was rendered (the rest of both textures is never looked at)
@@ -6457,6 +6505,7 @@ __declspec(dllexport) int __cdecl F4RHI_LightShadows(int stage, void* light, uns
     g_gpuTime.Mark(g.list.Get(), "lights inputs");
     { const bool rr = RrActive(); rn.passes.settings.lightsRaw = rr; if (rr) f.c.flags |= rtp::FLAG_WHITE_NOISE; }   // Ray Reconstruction denoises the composed frame: the lamps hand over one-ray estimates, nothing carried between frames (as a hook answering DENOISE_RAW, from the first frame)
     rtp::LightsIn li; li.albedo = ls.in12[0].Get(); li.material = ls.in12[1].Get(); li.albedoFormat = ls.albedoView; li.estimate = most > ls.candidates; li.view = ls.view;
+    RayRegenLamps(li.albedo, li.material, ls.albedoView);
     const bool ran = rn.passes.Lights(rt.list.Get(), f, li);
     if (!ls.censusRows.empty() && !ls.censusSent) {   // the census: its own list of lights (the fills a mode removed are in it), after the pass
         rtp::Frame fc = f; fc.lights = ls.censusBuf->GetGPUVirtualAddress(); fc.lightGrid = 0; fc.c.lightCount = (UINT)ls.censusRows.size();
@@ -6665,6 +6714,10 @@ __declspec(dllexport) int __cdecl F4RHI_Ambient(int stage, void* rendererData, v
 }
 
 #include "camera/fov.inl"        // F4RHI_FOV_FIRST, F4RHI_FOV_THIRD
+#include "camera/bumps.inl"      // F4RHI_SPRINTCAM
+#include "gamefix/stuck.inl"     // F4RHI_STUCKFIX
+#include "gamefix/twice.inl"     // F4RHI_TWICEFIX
+#include "gamefix/walk.inl"      // F4RHI_WALKFIX
 #include "out/cut_depth_ps.h"
 #include "out/cut_depth_obj_ps.h"
 #include "classic/cutaway.inl"   // the classic mode: what is cut open between the camera and the player
@@ -6672,6 +6725,8 @@ __declspec(dllexport) int __cdecl F4RHI_Ambient(int stage, void* rendererData, v
 #include "camera/path.inl"       // F4RHI_PATH, F4RHI_COUNTER: a recorded walk for comparison films
 #include "classic/camera.inl"    // the classic mode: its camera, mouse and ears
 #include "classic/visibility.inl" // ... what the game leaves out because its own camera could not see it
+#include "gamefix/tpose.inl"     // F4RHI_TPOSEFIX
+#include "gamefix/reload.inl"    // F4RHI_RELOADFIX (enters a function as the file above does)
 #include "materials/metal.inl"    // which materials are metal (F4RHI_METAL)
 #include "classic/cutobj.inl"    // ... which placed object every drawn triangle belongs to
 #include "classic/world.inl"     // ... the floors, ceilings and hexes round the player, and what is cut away
@@ -6721,6 +6776,7 @@ struct ContextState11 {
 #include "classic/ground.inl"    // the classic mode: lines on the ground
 extern "C++" { namespace outline { static bool Lit(UINT handle, unsigned ink, float lit); } }   // classic/outline.inl, for look.inl
 #include "classic/hexmove.inl"   // ... the arrow, and who walks where
+#include "gamefix/landed.inl"    // F4RHI_LANDFIX (faults of the original game; it uses how the file above holds on to people)
 #include "classic/floattext.inl" // ... what people say, over their heads; small lines at the lower left
 #include "classic/bar.inl"       // ... the interface bar at the bottom
 #include "classic/tint.inl"
@@ -7737,6 +7793,7 @@ __declspec(dllexport) HRESULT __stdcall F4RHI_CreateDeviceAndSwapChain(IDXGIAdap
         g.list->Close();
         { D3D12_FEATURE_DATA_D3D12_OPTIONS5 o5 = {}; if (SUCCEEDED(g.device12->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &o5, sizeof o5))) Log("raytracing tier: %d (11 = DXR 1.1, inline ray tracing)", (int)o5.RaytracingTier); } Log("mode: native Direct3D 12 (the game's Direct3D 11 calls carried out by rhi/native)");
         if (desc && (!EnvIs("F4RHI_DLSS", "0") || FgAsked())) { UpscalerStart(*device, desc->BufferDesc.Width, desc->BufferDesc.Height); DlssMipBias(); }   // NGX on the Direct3D 12 device (frame generation needs it too; Super Resolution stays off with F4RHI_DLSS=0)
+        cards::Ask(nullptr);
         g_hdrChain = *swapChain; HdrOutAfter(*swapChain, *device); HdrOutPlain(*device);   // F4RHI_HDR: before frame generation reads the swap chain's format
         FgInit(*swapChain, desc ? desc->OutputWindow : nullptr);   // F4RHI_FG: nothing unless set
         ReflexInit(desc ? desc->OutputWindow : nullptr);           // F4RHI_REFLEX: nothing unless set
@@ -8008,7 +8065,7 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID)
         // Before anything else reads a switch. g_frameTimeFlags was initialised from the environment before DllMain ran:
         // read again now that F4RHI_FRAMETIME may have been given its play value.
         const bool defaults = f4opt::StartDefaults(); g_frameTimeFlags.store(FrameTimeEnv());
-        Log("f4rhi loaded"); Log(defaults ? "defaults: the play configuration is built in (a switch set in the environment or in f4rhi.ini wins; F4RHI_DEFAULTS=0: everything off unless set)"
+        Log("f4rhi " F4RHI_VERSION " loaded (%s%sbuilt " __DATE__ ")", F4RHI_COMMIT, F4RHI_COMMIT[0] ? ", " : ""); Log(defaults ? "defaults: the play configuration is built in (a switch set in the environment or in f4rhi.ini wins; F4RHI_DEFAULTS=0: everything off unless set)"
                                           : "defaults: none (F4RHI_DEFAULTS=0, or F4RHI_MODE names a mode other than native): only what is set is on");
         AddVectoredExceptionHandler(1, LogFault); BackgroundHooks(); IntroSkip("at the DLL's load"); joblog::Install();
     }

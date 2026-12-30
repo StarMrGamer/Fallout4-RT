@@ -33,7 +33,7 @@ static const Place kPlaces[] = {
     { "F4RHI_AO",                 0, "Bounced light", "", "About 2 ms a frame outdoors (at 2560 x 1440)." },
     { "F4RHI_METAL",              1, "Material", "F4RHI_GGX", "Free without reflections." },
     { "F4RHI_RTREFLECT",          1, "Rays", "", "Metal: 0.3 to 1.1 ms a frame. Lite: 0.3 to 0.6 ms." },
-    { "F4RHI_RTREFLECT_RAYS",     1, "Rays", "F4RHI_RTREFLECT=metal&F4RHI_DLSS_RR", "Every pixel: 0.3 to 1.1 ms a frame, most where there is much metal. 1 in 2: up to 0.7. 1 in 4: up to 0.6." },
+    { "F4RHI_RTREFLECT_RAYS",     1, "Rays", "F4RHI_RTREFLECT=metal", "Every pixel: 0.3 to 1.1 ms a frame, most where there is much metal. 1 in 2: up to 0.7. 1 in 4: up to 0.6." },
     { "F4RHI_LIGHTSHADOWS",       2, "Rooms", "", "0.6 to 1.1 ms a frame indoors." },
     { "F4RHI_LIGHTFILL_SCALE",    2, "Rooms", "F4RHI_LIGHTSHADOWS", "Free." },
     { "F4RHI_LIGHTSHADOWS_SHADE", 2, "Rooms", "F4RHI_LIGHTSHADOWS", "Free." },
@@ -51,6 +51,7 @@ static const Place kPlaces[] = {
     { "F4RHI_UPSCALER",           4, "Upscaling", "F4RHI_DLSS", "8.5 ms a frame with DLSS and Ray Reconstruction, 6.4 ms with FSR or XeSS, whose picture is noisier." },
     { "F4RHI_DLSS_RR",            4, "Upscaling", "F4RHI_DLSS&F4RHI_UPSCALER=dlss", "About 1.5 ms a frame." },
     { "F4RHI_DLSS_RR_HUE",        4, "Upscaling", "F4RHI_DLSS&F4RHI_UPSCALER=dlss&F4RHI_DLSS_RR", "Free." },
+    { "F4RHI_RAYREGEN",           4, "Upscaling", "", "By AMD's figures for an RX 9070 XT, at 2560 x 1440 rendered: about 2 ms a frame without the lamps, about 8 ms with them." },
     { "F4RHI_DLSS_HDR",           4, "Upscaling", "F4RHI_DLSS", "0.1 to 0.4 ms a frame." },
     { "F4RHI_FG",                 4, "Frame rate", "", "About 10 ms more delay. Worth it below some 80 frames a second; above that the display's own limit takes the gain away." },
     { "F4RHI_FPSCAP",             4, "Frame rate", "", "Free." },
@@ -253,7 +254,7 @@ static void Control(const Line& l, int at, const RECT& r, bool live)   // the ri
 static void Draw()
 {
     hits.clear(); const std::vector<Line>& page = lines[tab]; const int n = (int)page.size(); const RECT all = { 0, 0, W, H }; Fill(all, cBack); Frame_(all, cEdge, S(3) > 1 ? S(3) : 1);
-    Put(fTitle, cText, Box(S(48), S(22), S(1000), S(70)), "Ray tracing options"); Put(fText, cDim, Box(W - S(748), S(22), S(700), S(70)), world ? "The world stands still" : "", DT_RIGHT);
+    Put(fTitle, cText, Box(S(48), S(22), S(1000), S(70)), "Ray tracing options"); Put(fHead, cDim, Box(S(48) + Wide(fTitle, "Ray tracing options") + S(28), S(34), S(500), S(56)), F4RHI_VERSION); Put(fText, cDim, Box(W - S(748), S(22), S(700), S(70)), world ? "The world stands still" : "", DT_RIGHT);
     int x = S(48); for (int i = 0; i < kTabCount; ++i) { const int w = Wide(fTab, kTabs[i]) + S(44); const RECT b = Box(x, S(106), w, S(64)); Fill(b, i == tab ? cGreen : cSeg); Put(fTab, i == tab ? cDark : cText, b, kTabs[i], DT_CENTER); hits.push_back({ b, 0, i, 0 }); x += w + S(6); } Fill(Box(S(48), S(170), W - S(96), S(3)), cGreen);
     int heads = 0; for (int i = 0; i < n; ++i) heads += !i || strcmp(page[i].head, page[i - 1].head); const int room = S(884); int rh = S(64), hh = S(58); if (n * rh + heads * hh > room) { rh = room * 64 / (n * 64 + heads * 58); hh = rh * 58 / 64; } int y = S(186);
     for (int i = 0; i < n; ++i) {
@@ -268,7 +269,7 @@ static void Draw()
     if (row < n) {
         const Line& l = page[row]; F4RhiOptionInfo in = {}; in.size = sizeof in; f4opt::Info(l.option, &in); char t[256], d[48], miss[160] = ""; NameOf(l.option, in.builtin, d, sizeof d); Put(fBold, cText, Box(bx, box.top + S(14), bw, S(48)), IngameShapeOf(l.option, in).label); sprintf_s(t, "Default: %s", in.builtin[0] ? d : "the game's own"); Put(fText, cDim, Box(bx, box.top + S(14), bw, S(48)), t, DT_RIGHT);
         Put(fText, cText, Box(bx, box.top + S(68), bw, S(160)), in.description, DT_WORDBREAK); sprintf_s(t, "Cost: %s", l.cost); Put(fText, cDim, Box(bx, box.top + S(236), bw, S(80)), t, DT_WORDBREAK);
-        char metal[8]; Get("F4RHI_METAL", metal, sizeof metal); char value[f4opt::VALUE]; Value(l.option, value, sizeof value); if (!strcmp(in.name, "F4RHI_RTREFLECT") && !_stricmp(value, "metal") && strcmp(metal, "1")) strcpy_s(miss, "The choice Metal needs \"Metal surfaces\", which is off.");
+        char metal[8]; Get("F4RHI_METAL", metal, sizeof metal); char value[f4opt::VALUE]; Value(l.option, value, sizeof value); if (!strcmp(in.name, "F4RHI_RTREFLECT") && !_stricmp(value, "metal") && strcmp(metal, "1")) strcpy_s(miss, "The choice Metal needs \"Metal surfaces\", which is off."); if (!strcmp(in.name, "F4RHI_DLSS_RR")) strcpy_s(miss, cards::whyRr); if (!strcmp(in.name, "F4RHI_RAYREGEN")) { strcpy_s(miss, cards::whyRg); if (!miss[0] && strcmp(value, "0")) if (const char* why = RayRegenWhyNot()) strcpy_s(miss, why); }
         const bool live = Holds(l.needs, miss[0] ? nullptr : miss, sizeof miss); const char* note = !live || miss[0] ? miss : Waits(l.option) ? "Changed. It takes effect when the game is started again." : in.envSet ? "The start file of the game sets this too, and wins at the next start." : in.cls == f4opt::RESTART ? "Takes effect when the game is started again." : "Takes effect at once."; Put(fText, live && !miss[0] && !Waits(l.option) ? cDim : cAmber, Box(bx, box.top + S(324), bw, S(40)), note);
     } else Put(fText, cText, Box(bx, box.top + S(20), bw, S(200)), row == n ? (tab == kTabCount - 1 ? "Puts every row of this page back to its default, except the fields of view." : "Puts every row of this page back to its default.") : world ? "Back to the game. Everything is saved." : "Back to the menu. Everything is saved.", DT_WORDBREAK);
     if (row < n) Put(fHead, cDim, Box(bx, box.bottom - S(54), bw, S(40)), "Measured at 3840 x 2160 on an RTX 5090, where a frame takes 7 to 8 ms, unless it says otherwise.");
@@ -372,10 +373,11 @@ static void Frame(const game::RendererData* rd)   // every frame of the main thr
     if (!open) { if (tex && !holding) { tex.Reset(); tip.Reset(); shown_.clear(); shown_.shrink_to_fit(); } return; }
     std::vector<In> list; AcquireSRWLockExclusive(&lock); list.swap(came); ReleaseSRWLockExclusive(&lock); Act(list, NowMs()); if (open) Give(rd);
 }
-// "options open | page N | row N | shut | press DEVICE CODE | mouse X Y (a click there) | picture FILE [WIDTH HEIGHT]" (tests; in the console list, and without the game through F4RHI_OptionsWindowTest)
+// "options open | page N | row N | shut | press DEVICE CODE | mouse X Y (a click there) | picture FILE [WIDTH HEIGHT]", and "card MAKER [ANSWER]" (cards.inl Ask), open or not (tests; in the console list, and without the game through F4RHI_OptionsWindowTest)
 static bool Console(const char* c)
 {
-    int a = 0, b = 0; float x = 0, y = 0; char file[260] = ""; if (!strcmp(c, "open")) return Open(false); if (!strcmp(c, "shut")) { if (open) Shut(-1, 0); return true; } if (!open) return false;
+    int a = 0, b = 0; float x = 0, y = 0; char file[260] = ""; if (!strcmp(c, "open")) return Open(false); if (!strcmp(c, "shut")) { if (open) Shut(-1, 0); return true; }
+    if (!strncmp(c, "card", 4) && (!c[4] || c[4] == ' ')) { cards::Ask(c[4] ? c + 5 : nullptr); for (std::vector<Line>& l : lines) l.clear(); Arrange(); Page(tab); return true; } if (!open) return false;
     if (sscanf_s(c, "page %d", &a) == 1 && a >= 0 && a < kTabCount) { Page(a); return true; } if (sscanf_s(c, "row %d", &a) == 1 && a >= 0 && a <= (int)lines[tab].size() + 1) { row = a; dirty = true; return true; }
     if (sscanf_s(c, "press %d %x", &a, &b) == 2) { Act({ { 0, a, b, 0, 0 }, { 2, a, b, 0, 0 } }, NowMs()); return true; }
     if (sscanf_s(c, "mouse %f %f", &x, &y) == 2) { if (!px) return false; if (dirty) { Draw(); shown_.clear(); } arrow = true; mx = x * s; my = y * s; Act({ { 3, 1, 0, 0, 0 }, { 0, 1, 0, 0, 0 }, { 2, 1, 0, 0, 0 } }, NowMs()); return true; }

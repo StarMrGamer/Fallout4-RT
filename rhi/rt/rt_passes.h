@@ -73,7 +73,7 @@ inline Light LightBoxRecord(const float* centre, const float* half, const float*
 }
 // The light grid LocalLights() in rt_common.hlsli reads: which lights reach each cell of a box around them. Writes
 // gridMin, gridInvCell, gridDim into c and the buffer's contents (cells + 1 offsets, then light indices) into out.
-// Lights further than ange from centre are left out of the grid (they light nothing). An empty out and
+// Lights further than range from centre are left out of the grid (they light nothing). An empty out and
 // gridDim 0 when there are no lights.
 // orderAbove: cells that list more lights than this have their list put in order of what each light can give the cell at
 // most, strongest first (Lights() looks at the head of such a list light by light and samples the rest); 0: no ordering.
@@ -98,7 +98,11 @@ struct Settings {
     UINT shadowHistory = 24, giHistory = 48;      // most frames accumulated
     UINT shadowAtrous = 3, giAtrous = 4;          // filter iterations (steps 1, 2, 4, ...)
     float shadowClamp = 1.0f, giClamp = 4.0f;     // history clamp (0: off). Shadows: in standard deviations of the neighbourhood's samples. Indirect light: in standard errors of the neighbourhood's mean, against the history's mean there
+    float giSpots = 1.0f;               // indirect light: what a sample has above this many times its neighbours' mean is shared out over them (0: off; steps of a quarter; rt_denoise.hlsl "white spots")
     float shadowSigma = 3.0f, giSigma = 4.0f;     // luma edge-stopping, in standard deviations
+    bool level = true;                  // indirect light from a denoiser outside: its detail at the own filter's brightness (rt_denoise.hlsl "level"); false: as it comes
+    ID3D12Resource* metalMark = nullptr;   // with it: metal's indirect light is the own filter's too, not the outside denoiser's. The game's albedo target, readable, metal marked in its alpha (F4RHI_METAL; lighting\metal.hlsli); set for one frame
+    bool scatter = true;                // grass, twigs, thin things: the filter of the indirect light and of the lamps asks for a like distance only where next to no neighbour faces the same way (rt_denoise.hlsl "Scatter")
     bool atrousSkipFlat = false;        // the shadow filter passes a pixel through when nothing in its 3x3 is uncertain (fully lit or fully dark): the result differs by under 0.001 and most of a shadow picture costs one tap instead of 25
     // NVIDIA's NRD in place of the denoiser above (rt_nrd.h; needs Passes::nrd and denoise). Off by default.
     bool nrdShadow = false, nrdGi = false;        // SIGMA for the sun's shadows; ReLAX for the indirect light
@@ -114,6 +118,11 @@ struct Settings {
     bool lightsSignal = false;          // with `denoiser` set: the trace also writes the signal NVIDIA's SIGMA takes (DenoiseJob::signal) and the hook is offered ONE job, "lights signal", before the two of the shares. The ray then finds the nearest occluder (dearer than the first), and reservoirs are not reused
     bool lightsSpecular = true;         // the specular light's share is denoised by itself; off: it follows the diffuse light's (half the denoising)
     UINT lightsHistory = 24, lightsAtrous = 3; float lightsClamp = 1.0f, lightsSigma = 3.0f;
+    // A denoiser that wants the raw samples (AMD's FSR Ray Regeneration; rt_rayregen.h, docs\port\fsr_rayregen.md): the signals
+    // whose bit (HAND_*) is set are traced with one white-noise ray a pixel, nothing reused and nothing filtered, and offered
+    // to Passes::outside. Looked at with `denoise` on alone; before NRD and the own denoiser.
+    UINT outside = 0;
+    bool giHold = false;                // Gi() ends after the trace; GiFinish() does the rest (the denoiser takes the reflections in the same call, and they are traced in between)
 };
 // One denoising job of Lights(), for a denoiser other than the built-in one (Passes::denoiser). The signal is a share
 // of light arriving, about 0..1 (single estimates may lie outside): rgb of `noisy`, or its alpha when `alpha`.
@@ -136,6 +145,20 @@ struct DenoiseJob {
     // pixel chose (1, 0, glass tint), a = the penumbra's radius from the nearest occluder (65504: none; 0: no lamp lights
     // the pixel). `out`'s rgb, denoised, is then used as the share of BOTH the diffuse and the specular light (docs\port\rt_lights.md).
     ID3D12Resource* signal; float lightDiameter;   // lightDiameter: 2 x lsLightSize, what the radii were computed with (0: point lamps, every radius at a hit is 0)
+};
+// One raw signal for Passes::outside. `in` (and in2) RGBA16F, readable by compute shaders, `out` RGBA16F, writable, both to be left
+// so; only the top-left width x height is the picture. The heap and root signature may be left changed.
+//   HAND_SUN     in: rgb the light this ray lets through (0, or a tint of luminance 1), a the distance to what stopped it, 65504:
+//                nothing did, 0: the surface faces away. out: rgb the share of sunlight arriving.
+//   HAND_GI      in: rgb radiance (first surface's colour not in it), a the ray's length, 65504: it met nothing. Pixel q is the
+//                game's pixel q x ratio. out: rgb radiance.
+//   HAND_LIGHTS  in: rgb what the lamps add to target 33 (a third of the diffuse light), in2: to target 34 (the specular light).
+//                out and out2 are the same two textures, given and left readable: they are to be overwritten.
+enum : UINT { HAND_SUN = 1, HAND_GI = 2, HAND_LIGHTS = 4 };
+struct HandOver {
+    UINT what; ID3D12Resource* in; ID3D12Resource* in2; ID3D12Resource* out; ID3D12Resource* out2;
+    UINT width, height, ratio; bool reset;   // reset: there is no usable last frame
+    const Constants* c;                      // the frame's constants
 };
 struct LightsIn {
     ID3D12Resource* albedo = nullptr;    // the game's target 26 (sRGB view: linear colour; a: the hair's diffuse cap), NON_PIXEL_SHADER_RESOURCE
@@ -176,6 +199,13 @@ public:
     ID3D12Resource* Geo() const { return geo_[cur_ & 1].r.Get(); }   // this frame's full-resolution geometry (rt_prep's output; NON_PIXEL_SHADER_RESOURCE after Begin)
     void Shadow(ID3D12GraphicsCommandList4* list);
     void Gi(ID3D12GraphicsCommandList4* list);
+    // Settings::outside: takes the raw signals. True: `out` holds the denoised one. False: this class's own denoiser takes the
+    // frame (the lamps, which are denoised after they are put together, are then shown as traced: take their bit out of
+    // Settings::outside for the frames to come). GiHandOver: the indirect light's job while Settings::giHold holds it back.
+    std::function<bool(ID3D12GraphicsCommandList4*, const HandOver&)> outside;
+    bool GiHandOver(ID3D12GraphicsCommandList4* list, HandOver& job);
+    void GiFinish(ID3D12GraphicsCommandList4* list);   // with Settings::giHold, after Gi() and before End(); nothing to do otherwise
+    UINT OutsideRan() const { return outsideRan_; }    // HAND_* of the signals `outside` denoised since Begin (the lamps: their last call)
     // NRD's ReLAX (signal nrdGiSignal, half resolution) on an indirect-light signal another pass traced on the same
     // grid (half pixel q = the game's pixel 2 q): rtp::RestirGi::denoiser calls this. Between Begin and End, in place
     // of Gi(). noisy: RGBA16F, rgb radiance without the surface's colour, a = hit distance (0: none),
@@ -217,14 +247,14 @@ public:
 
 private:
     struct Tex { Microsoft::WRL::ComPtr<ID3D12Resource> r; D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON; };
-    enum { kPasses = 48, kSrvs = 10, kUavs = 4, kSlots = kSrvs + kUavs, kPipelines = 13 };
+    enum { kPasses = 48, kSrvs = 10, kUavs = 4, kSlots = kSrvs + kUavs, kPipelines = 17 };
     bool LsNeed(Tex& t, UINT w, UINT h, DXGI_FORMAT f);
     bool MakeTex(Tex& t, UINT w, UINT h, DXGI_FORMAT f);
     bool OwnTextures(UINT scale);       // the own denoiser's history, moments and second filter texture of a signal (1 shadows, 2 indirect light), made the first time it runs
     void Use(ID3D12GraphicsCommandList4* list, Tex& t, D3D12_RESOURCE_STATES s);
     void Tables(ID3D12GraphicsCommandList4* list, ID3D12Resource* const srv[kSrvs], ID3D12Resource* const uav[kUavs]);
     void Dispatch(ID3D12GraphicsCommandList4* list, int pipeline, const char* name, UINT w, UINT h,
-                  Tex* const srv[kSrvs - 4], Tex* const uav[kUavs], UINT a, UINT b, float c, ID3D12Resource* extB = nullptr, UINT bits = 0, ID3D12Resource* extA = nullptr);
+                  Tex* const srv[kSrvs - 4], Tex* const uav[kUavs], UINT a, UINT b, float c, ID3D12Resource* extB = nullptr, UINT bits = 0, ID3D12Resource* extA = nullptr, ID3D12Resource* extGeoPrev = nullptr);
     void Denoise(ID3D12GraphicsCommandList4* list, const char* what, UINT scale, Tex& raw, Tex* hist, Tex* mom, Tex* filt, Tex* geo, UINT maxHistory, float clampK, UINT iterations, float sigma, Tex** result, UINT d = 0);
 
     Microsoft::WRL::ComPtr<ID3D12Device5> device_;
@@ -232,7 +262,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso_[kPipelines];
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> cb_, dummy_, blueUpload_, noCache_;   // noCache_: what u8 is bound to when a frame has no radiance cache
-    Tex blue_, geo_[2], geoHalf_[2], shRaw_, shHist_[2], shMom_[2], shFilt_[2], giRaw_, giHist_[2], giMom_[2], giFilt_[2], giFull_, giPrev_, giRawFull_;   // giRawFull_: made on first use (Settings::giFull)
+    Tex blue_, geo_[2], geoHalf_[2], shRaw_, shHist_[2], shMom_[2], shFilt_[2], giRaw_, giHist_[2], giMom_[2], giFilt_[2], giFull_, giPrev_, giRawFull_, giOutside_, giLevel_[2], giChange_[2], giGive_;   // giRawFull_: made on first use (Settings::giFull)
     Tex lsRaw_, lsHalf_, lsSig_, lsRes_[2], lsUd_, lsUs_, lsAccD_[2], lsAccS_[2], lsHistD_[2], lsMomD_[2], lsFiltD_[2], lsHistS_[2], lsMomS_[2], lsFiltS_[2], lsOutD_, lsOutS_, lsShare_[2];
     Tex lsCen_; Microsoft::WRL::ComPtr<ID3D12Resource> lsCenRead_; UINT lsCenPitch_ = 0; bool lsCenAsked_ = false;
     bool lsReset_ = true, lsHookRaw_ = false; UINT lsHeldAt_ = ~0u - 1 /* the frame lsShare_ last took the raw estimates (Lights: hold) */, lsLast_ = ~0u, geoCur_ = 0, prepFrame_ = 0, lsW_ = 0, lsH_ = 0; UINT64 lsBytes_ = 0;
@@ -240,6 +270,8 @@ private:
     unsigned char* cbAt_ = nullptr;
     UINT w_ = 0, h_ = 0, hw_ = 0, hh_ = 0, rw_ = 0, rh_ = 0, rhw_ = 0, rhh_ = 0, inc_ = 0, maxTex_ = 0, pass_ = 0, cbSlot_ = 0, cur_ = 0;
     bool reset_ = true, blueSent_ = false, nrdBegun_ = false; UINT nrdRan_ = 0;
+    void GiRest(ID3D12GraphicsCommandList4* list); bool giHanded_ = false, giHeld_ = false; UINT outsideRan_ = 0; Tex* giTo_ = nullptr;   // giTo_: where the denoiser outside puts the indirect light
+    bool Outside(UINT what) const { return settings.denoise && outside && (settings.outside & what); }
     DXGI_FORMAT extAFormat_ = DXGI_FORMAT_UNKNOWN; Tex* inMotionSlot_ = nullptr;   // Lights(): the view format of t_a when it is a game texture; a texture of the passes in the motion vectors' slot
     UINT ownAt_[2] = { ~1u, ~1u };      // the frame (cur_) the own denoiser last ran in, [0] shadows, [1] indirect light: after a gap its history is of another time and is not used
     UINT64 bytes_ = 0;

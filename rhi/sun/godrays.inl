@@ -18,6 +18,7 @@
 // 0.01428) and F4RHI_GODRAYS_SCALE (default 1) are there to match its look by eye in the game; nothing here has been run
 // in the game. Not done: the library's fog term (applyFog) and its sky handling; local lights' volumes (spot lights).
 #include "../out/godrays_ps.h"
+#include "../out/godrays_cs.h"
 #include "../out/godrays_hlsli.h"
 static const bool kGodraysNewDefault = false;   // what F4RHI_GODRAYS_PACK, _WARM and _DARK are when not set (see SunGodrays)
 enum { kGodrayParams = 16 };   // 0-2 light intensity, 3 post-process intensity, 4-6 air, 7-9 forward, 10-12 backward scattering, 13 forward phase, 14 backward phase, 15 unused
@@ -49,10 +50,19 @@ struct SunGodrays {
     // frames first, each looked up where the camera's movement has taken it, so that the picture gets a haze without noise.
     struct Keep { ComPtr<ID3D11Texture2D> tex[2]; ComPtr<ID3D11RenderTargetView> rtv[2]; ComPtr<ID3D11ShaderResourceView> srv[2]; int now = 0; UINT64 at = 0; UINT w = 0, h = 0; float worldToClip[16] = {}, pos[3] = {}; } keep;
     ComPtr<ID3D11PixelShader> psKeep; ComPtr<ID3DBlob> keepBlob;
+    // F4RHI_GODRAYS_CS (1 or 0; not set: 1 on every card but NVIDIA's): the trace is a compute shader, as the other ray passes of a frame are.
+    // Made for a Radeon RX 9070 XT that stopped on the first frame with shafts (issue 17). What stopped it was a ray into an empty scene (RayViewEmpty, found in issue 14: it stopped with this shader too). The same rays and the same values
+    // (rt\test\shafts_test.cpp); NVIDIA's cards keep the pixel shader, which has run on them since the first version.
+    bool compute = false; ComPtr<ID3D12RootSignature> csRoot;
     long waited = 0; int slowSaid = 0;   // frames that went without shafts while the two were made; long calls logged
 };
 static SunGodrays gr;
 static bool GodraysSwitch(const char* name, bool byDefault) { return EnvIs("F4RHI_GODRAYS_OLD", "1") ? false : EnvIs(name, "1") ? true : EnvIs(name, "0") ? false : byDefault; }
+static bool CardIsNvidia()
+{
+    DXGI_ADAPTER_DESC1 d = {}; ComPtr<IDXGIFactory4> factory; ComPtr<IDXGIAdapter1> card;
+    return g.device12 && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) && SUCCEEDED(factory->EnumAdapterByLuid(g.device12->GetAdapterLuid(), IID_PPV_ARGS(&card))) && SUCCEEDED(card->GetDesc1(&d)) && d.VendorId == 0x10de;
+}
 static bool GodraysOn()
 {
     static const bool on = EnvIs("F4RHI_GODRAYS", "1");
@@ -63,12 +73,12 @@ static bool GodraysOn()
         if (f4opt::Env("F4RHI_GODRAYS_SCALE", e, sizeof e)) gr.scale = (float)atof(e); if (!(gr.scale >= 0)) gr.scale = 1;
         if (GetEnvironmentVariableA("F4RHI_GODRAYS_UNIT", e, sizeof e)) gr.unit = (float)atof(e); if (!(gr.unit > 0)) gr.unit = 0.01428f;
         gr.debug = EnvIs("F4RHI_GODRAYS_DEBUG", "1");
-        gr.pack = GodraysSwitch("F4RHI_GODRAYS_PACK", gr.pack); gr.warm = GodraysSwitch("F4RHI_GODRAYS_WARM", gr.warm); gr.dark = GodraysSwitch("F4RHI_GODRAYS_DARK", gr.dark);
+        gr.pack = GodraysSwitch("F4RHI_GODRAYS_PACK", gr.pack); gr.warm = GodraysSwitch("F4RHI_GODRAYS_WARM", gr.warm); gr.dark = GodraysSwitch("F4RHI_GODRAYS_DARK", gr.dark); gr.compute = EnvIs("F4RHI_GODRAYS_CS", "1") || (!EnvIs("F4RHI_GODRAYS_CS", "0") && !CardIsNvidia());
         { const bool old = EnvIs("F4RHI_GODRAYS_OLD", "1"); if (!old && EnvIs("F4RHI_GODRAYS_STRIDE", "4")) { gr.stride = 4; gr.pack = true; } gr.opaque = !old && EnvIs("F4RHI_GODRAYS_OPAQUE", "1");
           Log("sun shafts: one pixel in %u traced (F4RHI_GODRAYS_STRIDE=%u); cut-out surfaces %s (F4RHI_GODRAYS_OPAQUE=%d)", gr.stride * gr.stride, gr.stride, gr.opaque ? "stop the rays like solid ones" : "tested against their texture", (int)gr.opaque); }
         Log("sun shafts: on (F4RHI_GODRAYS=1): %u samples a ray on a quarter of the pixels, rays %.0f units long, %.5f m a unit, intensity x%.2f%s", gr.steps, gr.reach, gr.unit, gr.scale, gr.debug ? ", debug view (the lit share)" : "");
-        Log("sun shafts: trace %s (F4RHI_GODRAYS_PACK=%d); pipeline and apply shader made %s (F4RHI_GODRAYS_WARM=%d); frames without light %s (F4RHI_GODRAYS_DARK=%d)",
-            gr.pack ? "packed into a rectangle of half the width and height" : "on every second pixel of every second row of the full rectangle", (int)gr.pack,
+        Log("sun shafts: traced by a %s shader (F4RHI_GODRAYS_CS=%d), %s (F4RHI_GODRAYS_PACK=%d); pipeline and apply shader made %s (F4RHI_GODRAYS_WARM=%d); frames without light %s (F4RHI_GODRAYS_DARK=%d)",
+            gr.compute ? "compute" : "pixel", (int)gr.compute, gr.pack ? "packed into a rectangle of half the width and height" : "on every second pixel of every second row of the full rectangle", (int)gr.pack,
             gr.warm ? "on threads of their own, ahead of the first frame with shafts" : "on the main thread in the first frame with shafts", (int)gr.warm, gr.dark ? "skipped" : "drawn", (int)gr.dark);
     }
     return on;
@@ -153,6 +163,28 @@ static void GodraysTraceDesc(D3D12_GRAPHICS_PIPELINE_STATE_DESC& p, ID3D12RootSi
     p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; p.NumRenderTargets = 1; p.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT; p.SampleDesc.Count = 1;
 }
 // The cheap rest, on the main thread: the target's descriptor heap and the Direct3D 11 objects of the apply pass.
+// The compute shader's root signature: the scene's five parameters (RayViewReady), and u0 in the table.
+static HRESULT GodraysRoot(ID3D12Device* device, ComPtr<ID3D12RootSignature>& out)
+{
+    D3D12_DESCRIPTOR_RANGE range[3] = {}; D3D12_ROOT_PARAMETER param[5] = {}; ComPtr<ID3DBlob> sig, err; HRESULT hr;
+    param[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV; param[1].Descriptor.ShaderRegister = 1;
+    param[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; param[2].Constants.Num32BitValues = 32;
+    CutoutRoot(range, &param[0], &param[3]);
+    range[2].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV; range[2].NumDescriptors = 1; range[2].OffsetInDescriptorsFromTableStart = 4; param[0].DescriptorTable.NumDescriptorRanges = 3;
+    D3D12_ROOT_SIGNATURE_DESC rs = {}; rs.NumParameters = 5; rs.pParameters = param;
+    if (FAILED(hr = D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err))) return hr;
+    return device->CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), IID_PPV_ARGS(&out));
+}
+// The trace's pipeline state; `root`: the scene's root signature, for the pixel shader. A compute pipeline that cannot be made: no shafts.
+static HRESULT GodraysTracePso(ID3D12Device* device, ID3D12RootSignature* root, ComPtr<ID3D12PipelineState>& out)
+{
+    if (gr.compute) {
+        HRESULT hr = GodraysRoot(device, gr.csRoot);
+        if (SUCCEEDED(hr)) { D3D12_COMPUTE_PIPELINE_STATE_DESC p = {}; p.pRootSignature = gr.csRoot.Get(); p.CS = { kGodraysCs, sizeof kGodraysCs }; hr = device->CreateComputePipelineState(&p, IID_PPV_ARGS(&out)); }
+        return hr;
+    }
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p = {}; GodraysTraceDesc(p, root); return device->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out));
+}
 static HRESULT GodraysObjects(ID3DBlob* ps, ID3DBlob* keep, int* step)
 {
     HRESULT hr;
@@ -187,8 +219,7 @@ static void GodraysWarm()
         gr.psoState.store(1);
         ComPtr<ID3D12RootSignature> root = scene.root; ComPtr<ID3D12Device> device = g.device12;   // both held by the thread while it works
         std::thread([root, device] {
-            const double t0 = NowMs(); D3D12_GRAPHICS_PIPELINE_STATE_DESC p = {}; GodraysTraceDesc(p, root.Get());
-            gr.psoHr = device->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&gr.psoMade));
+            const double t0 = NowMs(); gr.psoHr = GodraysTracePso(device.Get(), root.Get(), gr.psoMade);
             gr.psoMs = NowMs() - t0; gr.psoState.store(SUCCEEDED(gr.psoHr) && gr.psoMade ? 2 : 3);
         }).detach();
     }
@@ -259,12 +290,10 @@ extern "C" __declspec(dllexport) int __cdecl F4RHI_SunGodrays(int stage, void* a
     }
     if (!gr.tried) {
         gr.tried = true; ComPtr<ID3DBlob> ps, err; double tPso = 0, tCompile = 0;
-        D3D12_GRAPHICS_PIPELINE_STATE_DESC p = {}; GodraysTraceDesc(p, scene.root.Get());   // (the root signature is null until RayViewReady has run; the description is read at step 2)
         const std::string apply = GodraysApplyText(gr.pack);
         do {
             step = 1; if (!RayViewReady()) { hr = E_FAIL; break; }
-            p.pRootSignature = scene.root.Get();
-            step = 2; { const double t0 = NowMs(); hr = g.device12->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&gr.pso)); tPso = NowMs() - t0; } if (FAILED(hr)) break;
+            step = 2; { const double t0 = NowMs(); hr = GodraysTracePso(g.device12.Get(), scene.root.Get(), gr.pso); tPso = NowMs() - t0; } if (FAILED(hr)) break;
             step = 4; { const double t0 = NowMs(); hr = D3DCompile(apply.data(), apply.size(), "sunshafts", nullptr, nullptr, "ps", "ps_5_0", 0, 0, &ps, &err); tCompile = NowMs() - t0; } if (FAILED(hr)) break;
             { ComPtr<ID3DBlob> keep; D3DCompile(apply.data(), apply.size(), "sunshafts", nullptr, nullptr, "keep", "ps_5_0", 0, 0, &keep, nullptr); if (FAILED(hr = GodraysObjects(ps.Get(), keep.Get(), &step))) break; }
             gr.ok = true;
@@ -278,10 +307,11 @@ extern "C" __declspec(dllexport) int __cdecl F4RHI_SunGodrays(int stage, void* a
         if (!gr.warm || gr.lit12) WaitForD3D12(dv.lastSubmitted);   // a list of ours may still be drawing into the old target; with none there is nothing to wait for
         gr.lit11.Reset(); gr.lit12.Reset(); gr.litSrv.Reset(); gr.depthSrv.Reset();
         D3D11_TEXTURE2D_DESC s = {}; s.Width = gr.pack ? (dv.width + gr.stride - 1) / gr.stride : dv.width; s.Height = gr.pack ? (dv.height + gr.stride - 1) / gr.stride : dv.height; s.MipLevels = 1; s.ArraySize = 1; s.SampleDesc.Count = 1; s.Usage = D3D11_USAGE_DEFAULT;
-        s.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE; s.Format = DXGI_FORMAT_R16G16B16A16_FLOAT; s.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        s.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE; s.Format = DXGI_FORMAT_R16G16B16A16_FLOAT; s.BindFlags = (gr.compute ? D3D11_BIND_UNORDERED_ACCESS : D3D11_BIND_RENDER_TARGET) | D3D11_BIND_SHADER_RESOURCE;
         if (FAILED(hr = ShareAs(s, gr.lit11, gr.lit12)) || FAILED(hr = g.device11->CreateShaderResourceView(gr.lit11.Get(), nullptr, &gr.litSrv)) ||
             FAILED(hr = g.device11->CreateShaderResourceView(dv.depth11.Get(), nullptr, &gr.depthSrv))) { Log("sun shafts: textures -> 0x%08lx", hr); gr.ok = false; return 0; }
-        g.device12->CreateRenderTargetView(gr.lit12.Get(), nullptr, gr.rtvHeap->GetCPUDescriptorHandleForHeapStart());
+        if (gr.compute) { D3D12_CPU_DESCRIPTOR_HANDLE at = dv.srvHeap->GetCPUDescriptorHandleForHeapStart(); at.ptr += (SIZE_T)g.device12->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV) * 4; g.device12->CreateUnorderedAccessView(gr.lit12.Get(), nullptr, nullptr, at); }
+        else g.device12->CreateRenderTargetView(gr.lit12.Get(), nullptr, gr.rtvHeap->GetCPUDescriptorHandleForHeapStart());
         gr.width = dv.width; gr.height = dv.height; tTextures = NowMs() - t0;
     }
     static struct { float height, base, drift[2], sigma, far_, shade, glow, sun, sky, hue, warm; } haze;
@@ -311,7 +341,8 @@ extern "C" __declspec(dllexport) int __cdecl F4RHI_SunGodrays(int stage, void* a
         c[19] = (m[0] + m[1] + m[2] + m[3] + m[4] + m[5] + m[6] + m[7] + m[8]) / 3 * 0.0001f * gr.unit;   // mean extinction a game unit: weights the samples by what reaches the eye
         memcpy(&c[20], gr.ray.toSun, 12); c[23] = gr.ray.depthMin;
         const D3D12_RECT packed = { 0, 0, (LONG)((RenderW() + gr.stride - 1) / gr.stride), (LONG)((RenderH() + gr.stride - 1) / gr.stride) };   // one traced pixel for every 2 x 2 of the rendered rectangle
-        if (!TracePass(depth, gr.ray, gr.pso.Get(), gr.lit12.Get(), gr.rtvHeap->GetCPUDescriptorHandleForHeapStart(), c, "god rays", gr.pack ? &packed : nullptr, 32)) return 0;
+        const TraceCompute cs = { gr.csRoot.Get(), { ((gr.pack ? (UINT)packed.right : RenderW()) + 7) / 8, ((gr.pack ? (UINT)packed.bottom : RenderH()) + 7) / 8 } };
+        if (!TracePass(depth, gr.ray, gr.pso.Get(), gr.lit12.Get(), gr.rtvHeap->GetCPUDescriptorHandleForHeapStart(), c, "god rays", gr.pack ? &packed : nullptr, 32, gr.compute ? &cs : nullptr)) return 0;
     }
     tTrace = NowMs() - t0; gr.ms += tTrace;
     {

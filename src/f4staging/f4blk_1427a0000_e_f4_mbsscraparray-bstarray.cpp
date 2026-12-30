@@ -303,6 +303,16 @@ private:
     Umbra::OcclusionBuffer* pUmbraOcclusionBuffer;
 };
 
+static bool F4RHI_ShadowOverlap()   // (read again every time: "env F4RHI_SHADOWOVERLAP 0" in the F4RHI_CONSOLE list compares both)
+{
+    typedef unsigned long __stdcall GetEnv_t(const char*, char*, unsigned long);
+    static GetEnv_t* s_pGetEnv = 0;
+    if (!s_pGetEnv)
+        s_pGetEnv = reinterpret_cast<GetEnv_t*>(__imp_GetProcAddress(__imp_GetModuleHandleA("kernel32.dll"), "GetEnvironmentVariableA"));
+    char acValue[8] = { 0 };
+    return !(s_pGetEnv && s_pGetEnv("F4RHI_SHADOWOVERLAP", acValue, sizeof acValue) && acValue[0] == '0');
+}
+
 // src: PC_PDB_2019 0x1427ae4b0
 bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int, BSTArrayHeapAllocator>& arOUTVisibleIDs,
                                       ObjectArena* apOUTVisibleObjects, bool abDirectionalShadow,
@@ -437,6 +447,18 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                         }
                         pShadowQueryJobList->Submit(0, false);
                         pBackgroundShadowQueriesA[0].DoQuery();
+                        // F4RHI: the moving objects are tested while the job threads still search their tiles, not after the
+                        // wait for them: both only read the culler, and each has its own output (F4RHI_SHADOWOVERLAP=0: after)
+                        const bool f4rhiOverlap = F4RHI_ShadowOverlap();
+                        if (f4rhiOverlap) {
+                        const Umbra::ShadowCullerExt* pCuller = pShadowCuller;
+                        if (FUN_14286e560())
+                            BSDynamicObjectQueryManager::ExecuteQuery_ShadowCullerExt(DynamicObjectsA, apCamera, pCuller,
+                                                                                      false, apOUTShadowVisibleObjects, 0);
+                        else
+                            DoDynamicObjectQuery<Umbra::ShadowCullerExt>(apCamera, pCuller, false,
+                                                                         apOUTShadowVisibleObjects, 0);
+                        }
                         F4RHI_Umbra(kF4UmbraShadowWaitBegin, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                         ShadowQueryDoneEvent.Wait();
                         pShadowQueryJobList->Reset();
@@ -456,6 +478,7 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                                         spUmbraTomeCollection->Get()->getObjectUserID(iObject));
                             }
                         }
+                        if (!f4rhiOverlap) {
                         // as above: the member is read before the QActive call
                         const Umbra::ShadowCullerExt* pCuller = pShadowCuller;
                         if (FUN_14286e560())
@@ -464,6 +487,7 @@ bool MultiCellVisibilityData::DoQuery(NiCamera* apCamera, BSTArray<unsigned int,
                         else
                             DoDynamicObjectQuery<Umbra::ShadowCullerExt>(apCamera, pCuller, false,
                                                                          apOUTShadowVisibleObjects, 0);
+                        }
                     }
                     F4RHI_Umbra(kF4UmbraShadowEnd, 0);   // F4RHI: timing mark (F4RHI_UMBRA_STATS; see the top of the function)
                 }

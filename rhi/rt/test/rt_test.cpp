@@ -33,9 +33,11 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+static const wchar_t* TestAdapter() { static wchar_t w[64]; const char* e = getenv("RT_ADAPTER"); if (!e || !*e) return L"NVIDIA"; size_t i = 0; for (; e[i] && i < 63; ++i) w[i] = (unsigned char)e[i]; w[i] = 0; return w; }   // RT_ADAPTER=Radeon: another card by part of its name
 #include "../rt_passes.h"
 #include "../rt_nrd.h"
 #include "../rt_thin.h"
+#include "state_watch.h"
 #include "rt_test_gbuffer_cs.h"
 #include "rt_test_composite_cs.h"
 #include "rt_test_godrays_cs.h"
@@ -409,7 +411,7 @@ static void Frame(const Camera& camGiven, const Camera& prevGiven, const Opt& o)
     memcpy(c.gridMin, gridConstants.gridMin, sizeof c.gridMin); c.gridInvCell = gridConstants.gridInvCell; memcpy(c.gridDim, gridConstants.gridDim, sizeof c.gridDim);
     if (c.lightCount != lightsSet) c.gridDim[0] = c.gridDim[1] = c.gridDim[2] = 0;   // (the grid lists all of them)
     c.tableTex = 2; c.litScale = 3; c.biasGrow = 0.002f; c.biasMax = 4; c.contactLen = gContactLen; c.contactReach = gContactReach;
-    { static float even = -1; if (even < 0) { const char* e = getenv("RT_LIGHTEVEN"); even = e ? (float)atof(e) : 0.25f; if (const char* k = getenv("RT_GICLAMP")) passes.settings.giClamp = (float)atof(k); } c.lightEven = even; }   // (environment: for trying values)
+    { static float even = -1; if (even < 0) { const char* e = getenv("RT_LIGHTEVEN"); even = e ? (float)atof(e) : 0.25f; if (const char* k = getenv("RT_GICLAMP")) passes.settings.giClamp = (float)atof(k); if (const char* k = getenv("RT_GISPOTS")) passes.settings.giSpots = (float)atof(k); } c.lightEven = even; }   // (environment: for trying values)
     c.ambX[3] = o.barShift.x - o.barWas.x; c.ambY[3] = o.barShift.y - o.barWas.y; c.ambZ[3] = o.barShift.z - o.barWas.z;   // (rt_test.hlsl: the bar's motion vectors)
     passes.settings.denoise = o.denoise; passes.settings.nrdShadow = passes.settings.nrdGi = o.nrd;
 #ifndef RT_TEST_NO_MAIN
@@ -808,13 +810,18 @@ static int NrdCompare(const Camera& cam, const std::string& out)
 #include "rt_test_contact.inl"   // contact shadows (rt_test -contact): ContactTests
 
 #ifndef RT_TEST_NO_MAIN   // (lights_test.cpp includes this file for its helpers)
+#ifdef F4RHI_RAYREGEN
+#include "rt_test_rayregen.inl"   // AMD's Ray Regeneration in the denoisers' place (rt_test -rayregen; test\build_rayregen.ps1): RayRegenTests
+#else
+static int RayRegenTests(const Camera&, const std::string&) { printf("FAILED: this rt_test.exe was built without Ray Regeneration (rhi\\rt\\test\\build_rayregen.ps1)\n"); return 2; }
+#endif
 #include "restir_test.inl"   // ReSTIR GI against the old indirect pass (RestirInit, RestirMaterials, RestirTests, RestirTiming)
 #include "bounce_test.inl"   // the radiance cache: every bounce, on screen or not (BounceInit, BounceTests, BounceTiming)
 
 int main(int argc, char** argv)
-{
-    std::string out = ".local\\rt_test"; bool timeOnly = false, nrdOnly = false, scaleOnly = false, combinedOnly = false, transmitOnly = false, contactOnly = false; UINT sw = 0, sh = 0, iw = 0, ih = 0;
-    for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-nrd")) nrdOnly = true; else if (!strcmp(argv[i], "-scale")) scaleOnly = true; else if (!strcmp(argv[i], "-combined")) combinedOnly = true; else if (!strcmp(argv[i], "-jitter")) jitterWanted = true; else if (!strcmp(argv[i], "-transmit")) transmitOnly = true; else if (!strcmp(argv[i], "-contact")) contactOnly = true;
+{ setvbuf(stdout, nullptr, _IONBF, 0);
+    std::string out = ".local\\rt_test"; bool timeOnly = false, nrdOnly = false, scaleOnly = false, combinedOnly = false, transmitOnly = false, contactOnly = false, rayOnly = false; UINT sw = 0, sh = 0, iw = 0, ih = 0;
+    for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-nrd")) nrdOnly = true; else if (!strcmp(argv[i], "-rayregen")) rayOnly = true; else if (!strcmp(argv[i], "-scale")) scaleOnly = true; else if (!strcmp(argv[i], "-combined")) combinedOnly = true; else if (!strcmp(argv[i], "-jitter")) jitterWanted = true; else if (!strcmp(argv[i], "-transmit")) transmitOnly = true; else if (!strcmp(argv[i], "-contact")) contactOnly = true;
         else if (!strcmp(argv[i], "-flags") && i + 1 < argc) gExtraFlags = (UINT)strtoul(argv[++i], nullptr, 0); else if (!strcmp(argv[i], "-skipflat")) passes.settings.atrousSkipFlat = true; else if (!strcmp(argv[i], "-bump") && i + 1 < argc) gBump = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "-render") && i + 2 < argc) { RW = (UINT)atoi(argv[i + 1]); RH = (UINT)atoi(argv[i + 2]); i += 2; } else if (!strcmp(argv[i], "-size") && i + 2 < argc) { sw = (UINT)atoi(argv[i + 1]); sh = (UINT)atoi(argv[i + 2]); i += 2; }
         else if (!strcmp(argv[i], "-inside") && i + 2 < argc) { iw = (UINT)atoi(argv[i + 1]); ih = (UINT)atoi(argv[i + 2]); i += 2; } else out = argv[i]; }
@@ -824,14 +831,14 @@ int main(int argc, char** argv)
     CreateDirectoryA(".local", nullptr); CreateDirectoryA(out.c_str(), nullptr); out += "\\";    setvbuf(stdout, nullptr, _IONBF, 0);
     {   // the adapter whose name contains "NVIDIA"
         ComPtr<IDXGIFactory6> factory; Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "DXGI factory"); ComPtr<IDXGIAdapter1> adapter, pick;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : L"NVIDIA")) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }   // (RT_WARP=1: the software adapter, for when the graphics card is taken; small sizes only)
+        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : TestAdapter())) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }   // (RT_WARP=1: the software adapter, for when the graphics card is taken; small sizes only)
         if (!pick) { printf("FAILED: no adapter named NVIDIA\n"); return 2; }
-        Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device");
+        Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device"); if (rayOnly) statewatch::Watch(dev.Get());
         D3D12_FEATURE_DATA_D3D12_OPTIONS5 o5 = {}; dev->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &o5, sizeof o5);
         if (o5.RaytracingTier < D3D12_RAYTRACING_TIER_1_1) { printf("FAILED: no inline ray tracing (tier %d)\n", (int)o5.RaytracingTier); return 2; }
         D3D12_COMMAND_QUEUE_DESC q = {}; Check(dev->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "queue");
         Check(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&alloc)), "allocator");
-        Check(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc.Get(), nullptr, IID_PPV_ARGS(&list)), "list");
+        Check(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc.Get(), nullptr, IID_PPV_ARGS(&list)), "list"); if (rayOnly) statewatch::Watch(list.Get());
         Check(dev->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "fence"); fenceEvent = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     }
     MakeTargets();
@@ -861,6 +868,7 @@ int main(int argc, char** argv)
     {   // what f4rhi will do to get the eye from the matrix it has: the third column of clipToWorld over its last component
         const double* m = cam.clipToWorld; V3 e = { (float)(m[2] / m[14]), (float)(m[6] / m[14]), (float)(m[10] / m[14]) }; V3 d = e - cam.eye;
         Expect(Dot(d, d) < 0.01f, "the eye can be read from clipToWorld (third column over its last component): %.2f %.2f %.2f", e.x, e.y, e.z); }
+    if (rayOnly) return RayRegenTests(cam, out);
     if (transmitOnly) return TransmitTests(out, nrdOnly);
     if (contactOnly) return ContactTests(out);
     if (scaleOnly) return ScaleTests(out);

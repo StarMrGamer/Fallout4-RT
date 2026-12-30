@@ -12,7 +12,7 @@ static void BurstSources(ID3D11Texture2D* colour, UINT renderW, UINT renderH, UI
             for (auto& t : s.tex[k]) { D3D11_MAPPED_SUBRESOURCE m; if (FAILED(cx->Map(t.Get(), 0, D3D11_MAP_READ, 0, &m))) break; for (UINT y = 0; y < s.h; ++y) fwrite(static_cast<const char*>(m.pData) + (size_t)m.RowPitch * y, bpp, s.w, f); cx->Unmap(t.Get(), 0); }
             fclose(f); s.tex[k].clear(); }
         s.name[0] = 0; return; }
-    if (!g_burst.armed || g_burst.tex.empty() || g_presentIndex < g_burst.fromPresent) return;
+    if (!g_burst.armed || g_burst.tex.empty() || !BurstTakes()) return;
     if (strcmp(s.name, g_burst.name)) { strcpy_s(s.name, g_burst.name); s.x = g_burst.x * renderW / outW; s.y = g_burst.y * renderH / outH; s.w = g_burst.w * renderW / outW; s.h = g_burst.h * renderH / outH; for (auto& t : s.tex) t.clear(); }
     ID3D11Texture2D* const from[4] = { colour, rn.mask11.Get(), rn.gi11.Get(), rfl.out11.Get() };
     for (int k = 0; k < 4; ++k) { if (!from[k] || s.tex[k].size() >= 96) continue; D3D11_TEXTURE2D_DESC d; from[k]->GetDesc(&d); d.Width = s.w; d.Height = s.h; d.MipLevels = d.ArraySize = 1; d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.MiscFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;

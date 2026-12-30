@@ -7,7 +7,7 @@ Written 2026-12-24 on branch `w3-refl` (worktree `<worktrees>\refl`, from `266a8
 
 ## Summary
 
-- `F4RHI_RTREFLECT=1` (default off) traces one reflection ray for every 2 x 2 rendered pixels from surfaces the
+- (Since version 1.4 the value 1 is not offered any more and counts as `metal`: section 9. What follows describes it as it was built.) `F4RHI_RTREFLECT=1` (default off) traces one reflection ray for every 2 x 2 rendered pixels from surfaces the
   G-buffer calls glossy, filters the result over time and space, and adds it to the game's specular light in place
   of the game's cube-map term. No game shader is changed.
 - A hit the camera can see takes its colour from **last frame's lit picture** (textures, the game's own lights and
@@ -136,7 +136,8 @@ Coverage rises from 0 to 1 over 0.1 of gloss above the threshold, so the hand-ov
 | `F4RHI_RTREFLECT_MAXDIST` | 0 (lite 8192) | surfaces further from the camera are left to the game (0: no limit) |
 | `F4RHI_RTREFLECT_RRRAW` | 1 (lite 0) | under Ray Reconstruction: 1 the raw trace is handed over, 0 the pass's own filter stays on |
 | `F4RHI_RTREFLECT_REUSE` | 1 | 0: no hit takes last frame's picture (every hit lit by the pass) |
-| `F4RHI_RTREFLECT_DENOISE` | 1 | 0: the raw trace |
+| `F4RHI_RTREFLECT_DENOISE` | 1 | 0: the raw trace; `rayregen`: AMD's FSR Ray Regeneration where it runs (`amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_denoiser_dx12.dll` from AMD's SDK beside the executable), the pass's own filter elsewhere and with `=lite` |
+| `F4RHI_RAYREGEN_STABILITY` | 1 | 0 to 1, AMD's "stability bias" (lower: sharper on smooth surfaces, livelier in motion) |
 | `F4RHI_RTREFLECT_ENVONLY` | 0 | 1: only surfaces with a cube map are traced |
 | `F4RHI_RTREFLECT_ENVGAIN` | 1 | how much the game's cube weight counts in the traced weight (0: Fresnel alone) |
 | `F4RHI_RTREFLECT_MODEL` | follows `F4RHI_GGX` | 0 / 1: weight for the game's lighting / for GGX |

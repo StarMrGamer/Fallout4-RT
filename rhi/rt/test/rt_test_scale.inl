@@ -152,9 +152,10 @@ static void NoiseCases(UINT rw, UINT rh)
         printf("\n    %ux%u inside 3840x2160, %s normals, %s camera (mean of the last 8 of 64 frames; shadows: mean absolute difference from 128 rays; indirect: relative to 128 rays, half resolution, pixel by pixel and by 8x8 blocks; change: from one frame to the next):\n",
                rw, rh, bump ? "bump-mapped" : "flat", move ? "moving" : "still");
         Noise plain, was, rescue, geo, exact, skip;
-        { NoiseRef ref = MakeNoiseRef(move != 0, false); plain = MeasureNoise(ref, R); PrintNoise("no jitter, denoiser as it was", plain); }
+        { NoiseRef ref = MakeNoiseRef(move != 0, false); const float spots = passes.settings.giSpots; passes.settings.giSpots = 0; plain = MeasureNoise(ref, R); passes.settings.giSpots = spots; PrintNoise("no jitter, denoiser as it was", plain); }
         NoiseRef ref = MakeNoiseRef(move != 0, true);
         was = MeasureNoise(ref, R); PrintNoise("jitter, denoiser as it was", was);
+        Noise first = was; if (bump) { const float spots = passes.settings.giSpots; passes.settings.giSpots = 0; first = MeasureNoise(ref, R); passes.settings.giSpots = spots; PrintNoise("the same, white spots not shared out", first); }   // (that pass calms the old denoiser more than the new one)
         rescue = MeasureNoise(ref, 0); PrintNoise("jitter, + history looked for in the 3x3", rescue);
         geo = MeasureNoise(ref, G); PrintNoise("jitter, + normals from depth for the tests", geo);
         exact = MeasureNoise(ref, G | X); PrintNoise("jitter, + history fetched where it was drawn", exact);
@@ -168,10 +169,10 @@ static void NoiseCases(UINT rw, UINT rh)
         const double slack = move ? 1.10 : 1.0;   // (under motion the search also finds neighbours on uncovered ground; 10 % is allowed there)
         Expect(rescue.shEdge <= was.shEdge * slack + 1e-4 && rescue.giEdge <= was.giEdge * slack + 1e-4, "with the 3x3 search the silhouettes are no noisier than without (%s, %s): shadows %.4f against %.4f, indirect light %.4f against %.4f",
                bump ? "bump-mapped" : "flat", move ? "moving" : "still", rescue.shEdge, was.shEdge, rescue.giEdge, was.giEdge);
-        if (bump) Expect(geo.giFlick < 0.5 * was.giFlick && geo.shFlick < was.shFlick && geo.giBlock <= was.giBlock * 1.1 + 1e-3 && geo.shPen <= was.shPen * 1.05 + 1e-4,
+        if (bump) Expect(geo.giFlick < 0.5 * first.giFlick && geo.giFlick < was.giFlick && geo.shFlick < was.shFlick && geo.giBlock <= was.giBlock * 1.1 + 1e-3 && geo.shPen <= was.shPen * 1.05 + 1e-4,
                          "on bump-mapped surfaces the tests made with the normal from depth leave a steadier picture than the denoiser as it was (%s): change from frame to frame, indirect light %.4f against %.4f (under half), shadows %.5f against %.5f; no further from the reference by blocks (%.4f against %.4f) or in penumbras (%.4f against %.4f)",
-                         move ? "moving" : "still", geo.giFlick, was.giFlick, geo.shFlick, was.shFlick, geo.giBlock, was.giBlock, geo.shPen, was.shPen);
-        if (bump && !move) Expect(was.giFlick > 3 * plain.giFlick, "(what was wrong) jitter on bump-mapped surfaces made the denoiser as it was flicker: indirect light changes %.4f a frame with jitter against %.4f without", was.giFlick, plain.giFlick);
+                         move ? "moving" : "still", geo.giFlick, first.giFlick, geo.shFlick, was.shFlick, geo.giBlock, was.giBlock, geo.shPen, was.shPen);
+        if (bump && !move) Expect(first.giFlick > 3 * plain.giFlick, "(what was wrong) jitter on bump-mapped surfaces made the denoiser as it was flicker: indirect light changes %.4f a frame with jitter against %.4f without", first.giFlick, plain.giFlick);
         Expect(std::fabs(skip.shAll - geo.shAll) < 0.0005 && std::fabs(skip.shPen - geo.shPen) < 0.003, "skipping the filter on flat pixels does not change the shadows (%s, %s): all %.4f against %.4f, penumbra %.4f against %.4f",
                bump ? "bump-mapped" : "flat", move ? "moving" : "still", skip.shAll, geo.shAll, skip.shPen, geo.shPen);
     }

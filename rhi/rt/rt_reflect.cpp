@@ -84,7 +84,7 @@ void Reflections::Use(ID3D12GraphicsCommandList4* list, Tex& t, D3D12_RESOURCE_S
 bool Reflections::Init(ID3D12Device5* device, UINT width, UINT height, UINT maxMaterialTextures)
 {
     device_ = device; w_ = width; h_ = height; maxTex_ = maxMaterialTextures; bytes_ = 0;
-    ratioMade_ = settings.ratio == 1 ? 1u : settings.ratio == 4 ? 4u : 2u; const UINT tw = (width + ratioMade_ - 1) / ratioMade_, th = (height + ratioMade_ - 1) / ratioMade_;
+    ratioMade_ = settings.ratio == 1 ? 1u : settings.ratio == 4 ? 4u : 2u; const UINT gw = settings.gridWidth ? (std::min)(settings.gridWidth, width) : width, gh = settings.gridHeight ? (std::min)(settings.gridHeight, height) : height, tw = (gw + ratioMade_ - 1) / ratioMade_, th = (gh + ratioMade_ - 1) / ratioMade_;
     inc_ = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     root_.Reset(); heap_.Reset(); cb_.Reset(); dummy_.Reset(); blueUpload_.Reset(); waterBuf_.Reset(); waterAt_ = nullptr; waterMade_ = waterBound_ = false; waterNow_ = 0; cbAt_ = nullptr; blueSent_ = false; reset_ = true; pass_ = cur_ = 0;
     for (auto& p : pso_) p.Reset();
@@ -300,23 +300,23 @@ void Reflections::Run(ID3D12GraphicsCommandList4* list, const ReflectFrame& fram
     const UINT cu = rawMade_ ? 0u : cur_ & 1, pr = cu ^ 1;
     { Tex* srv[6] = {}; Tex* uav[3] = { &raw_, &geo_[cu], nullptr }; const UINT bx = sparse_ > 1 ? 2 : 1, by = sparse_ > 2 ? 2 : 1; Dispatch(list, P_TRACE, "reflect trace", (tw_ + bx - 1) / bx, (th_ + by - 1) / by, srv, uav, 0); }   // (sparse: a thread a block)
     if (waterNow_) { Tex* srv[6] = {}; Tex* uav[3] = { &wraw_, &wgeo_, nullptr }; Dispatch(list, P_WATER, "reflect water", tw_, th_, srv, uav, 0); }
-    Tex* out = &raw_; bool own = settings.denoise && !rawMade_;
+    Tex* out = &raw_; bool own = settings.denoise && !rawMade_, outside = false;
     if (own && external) {
         Use(list, raw_, kRead); Use(list, geo_[cu], kRead); Use(list, filt_[0], kWrite);
         const ReflectSignal sig = { raw_.r.Get(), geo_[cu].r.Get(), filt_[0].r.Get(), ratio, tw_, th_ };
-        if (external(list, sig)) { own = false; out = &filt_[0]; }
+        if (external(list, sig)) { outside = true; own = settings.missKeep; out = &filt_[0]; }   // (missKeep: the share of rays that met something is gathered here still, in the moments; the colour beside it is not used)
         Bind(list);
     }
     if (own) {
-        { Tex* srv[6] = { &geo_[cu], &geo_[pr], &raw_, &hist_[pr], &mom_[pr], nullptr }; Tex* uav[3] = { &hist_[cu], &mom_[cu], &filt_[0] };
+        { Tex* srv[6] = { &geo_[cu], &geo_[pr], &raw_, &hist_[pr], &mom_[pr], nullptr }; Tex* uav[3] = { &hist_[cu], &mom_[cu], &filt_[outside ? 1 : 0] };
           Dispatch(list, P_TEMPORAL, "reflect temporal", tw_, th_, srv, uav, 0); }
-        const UINT n = (std::min)(settings.atrous, 5u);
+        const UINT n = outside ? 0u : (std::min)(settings.atrous, 5u);
         for (UINT i = 0; i < n; ++i) {
             static const char* const names[5] = { "reflect atrous 0", "reflect atrous 1", "reflect atrous 2", "reflect atrous 3", "reflect atrous 4" };
             Tex* srv[6] = { &geo_[cu], nullptr, &filt_[i & 1], &raw_, nullptr, nullptr }; Tex* uav[3] = { &filt_[(i & 1) ^ 1], nullptr, nullptr };
             Dispatch(list, P_ATROUS, names[i], tw_, th_, srv, uav, 1u << i);
         }
-        out = &filt_[n & 1];
+        if (!outside) out = &filt_[n & 1];
     }
     if (waterNow_) { Use(list, wraw_, kRead); Use(list, wgeo_, kRead); waterBound_ = true; }
     { Tex* srv[6] = { &geo_[cu], nullptr, out, &raw_, own ? &hist_[cu] : nullptr, own ? &mom_[cu] : nullptr }; Tex* uav[3] = { &result_, rawMade_ ? &hit_ : nullptr, nullptr };

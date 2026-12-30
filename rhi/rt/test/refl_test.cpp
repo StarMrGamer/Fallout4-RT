@@ -22,7 +22,11 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+static const wchar_t* TestAdapter() { static wchar_t w[64]; const char* e = getenv("RT_ADAPTER"); if (!e || !*e) return L"NVIDIA"; size_t i = 0; for (; e[i] && i < 63; ++i) w[i] = (unsigned char)e[i]; w[i] = 0; return w; }   // RT_ADAPTER=Radeon: another card by part of its name
 #include "../rt_reflect.h"
+#include "../rt_rayregen.h"
+#include "ffx_mock.h"
+#include "state_watch.h"
 #include "refl_test_gbuffer_cs.h"
 #include "refl_test_gmaterial_cs.h"
 #include "refl_test_composite_cs.h"
@@ -342,6 +346,28 @@ static void Gbuffer(rtp::Reflections& R, const rtp::ReflectFrame& rf)
     timing = wasTiming;
     for (ID3D12Resource* r : g) Transition(r, kWrite, kRead); Transition(gMaterial.Get(), kWrite, kRead);
 }
+// RT_RAYREGEN=1: AMD's Ray Regeneration (rt_rayregen.h) in place of the pass's own filter at half resolution, through the same checks.
+// RT_RAYREGEN=2: in one call with the passes' indirect light, as the game does it (F4RHI_RAYREGEN with both signals).
+// From the stand-in's folder (test\build_rayregen.ps1; ffx_mock.h) the hand-over is checked against AMD's rules too.
+static rtp::RayRegen ray; static bool rayFresh = true; static UINT rayFrames = 0, rayMissed = 0; static bool rayJoint = false;
+static rtp::Passes rayPasses; static rtp::HandOver rayGi; static bool rayHave = false; static rtp::Frame rayFrame;
+static void RayRegenFor(rtp::Reflections& R, const rtp::ReflectFrame& rf)
+{
+    static const bool asked = getenv("RT_RAYREGEN") != nullptr; if (!asked || &R != &refl) return;
+    static bool tried = false; if (!tried) { tried = true; if (!ray.Init(dev.Get(), [](const char* s) { printf("      %s\n", s); })) printf("no Ray Regeneration: %s\n", ray.Error());
+        rayJoint = atoi(getenv("RT_RAYREGEN")) == 2; if (rayJoint && !rayPasses.Init(dev.Get(), W, H, 16)) { printf("FAILED: Passes::Init: %s\n", rayPasses.Error()); exit(2); } }
+    // (the pass itself takes the shift from ReflectFrame::jitter; the denoiser from the constants, in pixels, as f4rhi.dll sets both)
+    static rtp::ReflectFrame now; now = rf; now.scene.c.jitter[0] = rf.jitter[0] * 0.5f * RW(); now.scene.c.jitter[1] = -rf.jitter[1] * 0.5f * RH(); now.scene.c.prevJitter[0] = rf.prevJitter[0] * 0.5f * RW(); now.scene.c.prevJitter[1] = -rf.prevJitter[1] * 0.5f * RH();
+    if (!rayJoint) { R.external = [](ID3D12GraphicsCommandList4* l, const rtp::ReflectSignal& s) { const bool ok = ray.Denoise(l, refl, now, s, rayFresh); if (ok) { rayFresh = false; ++rayFrames; } else ++rayMissed; return ok; }; return; }
+    rtp::RayRegenTargets t; t.material = gMaterial.Get(); static rtp::RayRegenTargets targets; targets = t; ray.joint = true;
+    rayPasses.settings.outside = rtp::HAND_GI; rayPasses.settings.giHold = true; rayPasses.outside = [](ID3D12GraphicsCommandList4* l, const rtp::HandOver& h) { return ray.Take(l, rayPasses, h, targets); };
+    if (rayFresh) rayPasses.ResetHistory();
+    rayFrame = now.scene; rayFrame.c.giSpp = 1; rayFrame.c.giRayLength = 1e5f; rayFrame.c.giClamp = 50; rayFrame.c.flags |= rtp::FLAG_GEO_NORMAL; rayPasses.Begin(list.Get(), rayFrame); rayPasses.Gi(list.Get());
+    R.external = [](ID3D12GraphicsCommandList4* l, const rtp::ReflectSignal& s) { rayHave = rayPasses.GiHandOver(l, rayGi);
+        const bool ok = rayHave && ray.TakeIndirect(l, rayPasses, &rayGi, &s, *rayGi.c, targets, rayFresh); if (ok) { rayFresh = false; ++rayFrames; } else ++rayMissed; return ok; };
+}
+static void RayRegenAfter(rtp::Reflections& R) { if (!rayJoint || &R != &refl) return; rayPasses.GiFinish(list.Get()); if (rayPasses.OutsideRan() != rtp::HAND_GI) ++rayMissed; rayPasses.End(list.Get()); }
+static void RayRegenEnd();   // after the checks: the stand-in's report
 // One frame: the scene, the G-buffer, the pass, the lit picture (which is the next frame's "last frame").
 static void Frame(rtp::Reflections& R, const Camera& cam, const Camera& prev, const Opt& o)
 {
@@ -350,7 +376,9 @@ static void Frame(rtp::Reflections& R, const Camera& cam, const Camera& prev, co
     Gbuffer(R, MakeFrame(cam, prev, truth));
     const rtp::ReflectFrame rf = MakeFrame(cam, prev, o);
     if (timing && queryCount == 0) { list->EndQuery(queryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, queryCount++); queryNames.clear(); }
+    RayRegenFor(R, rf);
     R.Run(list.Get(), rf);
+    RayRegenAfter(R);
     bool wasTiming = timing; timing = false;
     { ID3D12Resource* in[6] = { nullptr, nullptr, R.Result() }; ID3D12Resource* out[3] = { gColor[colorAt].Get() };
       Transition(out[0], kRead, kWrite); R.Custom(list.Get(), MakeFrame(cam, prev, truth), psoComposite.Get(), "(test) composite", RW(), RH(), in, out, (UINT)o.mode, 0, true); Transition(out[0], kWrite, kRead); }
@@ -389,6 +417,12 @@ static void Expect(bool ok, const char* fmt, ...)
 {
     char text[600]; va_list a; va_start(a, fmt); vsnprintf(text, sizeof text, fmt, a); va_end(a);
     printf("%s  %s\n", ok ? "pass" : "FAIL", text); if (!ok) ++failures;
+}
+// A check of the pass's own filter: with another denoiser in its place it only tells.
+static void ExpectOwn(bool ok, const char* fmt, ...)
+{
+    char text[600]; va_list a; va_start(a, fmt); vsnprintf(text, sizeof text, fmt, a); va_end(a); if (!getenv("RT_RAYREGEN")) { Expect(ok, "%s", text); return; }
+    printf("info  %s%s\n", text, ok ? "" : "   (the own filter's bound: not met)");
 }
 static float Lum(const float* p) { return 0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2]; }
 static int InstOf(const Img& material, int x, int y) { return (int)(material.at(x, y)[2] * 255 + 0.5f); }
@@ -432,7 +466,31 @@ static Img Settle(rtp::Reflections& R, const Camera& cam, const Opt& o, int n, b
     for (int i = 0; i < n; ++i) { if (jitter) { GameJitter(now, frameIndex); now.Update(); } Frame(R, now, prev, o); prev = now; }
     return ReadBack(R.Result());
 }
-static void Fresh(rtp::Reflections& R) { R.ResetHistory(); colorValid = false; }
+static void Fresh(rtp::Reflections& R);
+static void RayRegenEnd()
+{
+    printf("\nRay Regeneration denoised %u frames, %s\n", rayFrames, rayJoint ? "the indirect light with them" : "the reflections by themselves");
+    Expect(rayFrames > 100 && !rayMissed, "it took every frame it was given (%u not; %s)", rayMissed, ray.Ready() ? "running" : ray.Error());
+    static char text[4000]; const int n = FfxMockComplaints(text, sizeof text); if (n < 0) return;   // AMD's own library
+    if (n) printf("%s", text); Expect(!n, "no call broke one of AMD's rules (%d)", n);
+    // a camera on the move, its projection shifted, at both sizes
+    for (int k = 0; k < 2; ++k) {
+        gScale = k ? 2.0f / 3 : 1.0f; Camera a, b; a.Update(); b = a; Opt o; Fresh(refl); colorValid = false; UINT done = rayFrames;
+        for (int i = 0; i < 16; ++i) { b = a; a.eye = a.eye + V3{ 5, 3, 1 }; a.target = a.target + V3{ 5, 3, 0.5f }; GameJitter(a, frameIndex); a.Update(); Frame(refl, a, b, o); }
+        FfxMockReport r; const bool have = FfxMockAsk(rayJoint ? 16 | 32 : 32, r); const int s = rayJoint ? 1 : 0;
+        printf("        %ux%u: %.0f pixels, %.0f of sky; motion vectors %.2f pixels long, off by %.4f (most %.2f); normals as the depth's %.1f %%; reflections: %.1f %% of the rays met nothing, %.1f frames in the mean\n", r.width, r.height, r.pixels, r.outside, r.motion, r.motionMean, r.motionMost, 100 * r.normals, 100 * r.signalFree[s], r.signalFrames[s]);
+        Expect(have && rayFrames == done + 16 && !r.guides && !r.albedos && !r.signalBad[0] && !r.signalBad[1], "every number is inside its range (%.0f, %.0f, %.0f, %.0f)", r.guides, r.albedos, r.signalBad[0], r.signalBad[1]);
+        Expect(r.motion > 1 && r.motionMean < 0.03 && r.motionFar < 0.002 && r.depthFar < 0.002 && r.normals > 0.97 && r.signalFrames[s] > 9, "motion vectors, depth steps and normals are the ones of AMD's own reckoning (off by %.4f pixels; %.3f %% by more than a quarter; depth %.3f %%)", r.motionMean, 100 * r.motionFar, 100 * r.depthFar);
+    }
+    Expect(FfxMockComplaints(text, sizeof text) == 0, "no complaints%s%s", text[0] ? ": " : "", text);
+    if (rayJoint) {   // the indirect light, beside its own filter's
+        gScale = 1; Camera c; c.Update(); Opt o; Fresh(refl); for (int i = 0; i < 48; ++i) Frame(refl, c, c, o); const Img with = ReadBack(rayPasses.GiHalf()); rayPasses.settings.denoise = false; Img mean; Fresh(refl); rayJoint = false; refl.external = nullptr;
+        for (int i = 0; i < 64; ++i) { rayFrame.c.frame = 90000 + i; rayPasses.Begin(list.Get(), rayFrame); rayPasses.Gi(list.Get()); rayPasses.End(list.Get()); Run(); Accumulate(mean, ReadBack(rayPasses.GiHalf())); } Scale(mean, 1 / 64.0f);
+        double x = 0, y = 0; for (size_t i = 0; i < mean.p.size(); i += 4) { x += Lum(&with.p[i]); y += Lum(&mean.p[i]); } Expect(std::fabs(x / y - 1) < 0.02, "the indirect light of the shared call is as bright as the mean of 64 raw frames: %.4f", x / y);
+    }
+    Expect(statewatch::Seen() > 1000 && !statewatch::Bad(), "every texture was in the state it was used in (%u uses looked at, %d wrong)", statewatch::Seen(), statewatch::Bad());
+}
+static void Fresh(rtp::Reflections& R) { R.ResetHistory(); if (&R == &refl) rayFresh = true; colorValid = false; }
 // GPU time per pass over n frames (after 12 to warm up)
 static void Time(rtp::Reflections& R, const Camera& cam, const Opt& o, int n)
 {
@@ -452,20 +510,20 @@ static double PrintTimes(const char* what, rtp::Reflections& R)
 }
 
 int main(int argc, char** argv)
-{
+{ setvbuf(stdout, nullptr, _IONBF, 0);
     std::string out = ".local\\refl_test"; bool timeOnly = false, warp = false, liteOnly = false;   // -warp: the software adapter (no graphics card touched; correctness only, its times mean nothing)
     for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-warp")) warp = true; else if (!strcmp(argv[i], "-lite")) liteOnly = true;   /* -lite: check 11 alone */ else if (!strcmp(argv[i], "-size") && i + 2 < argc) { W = (UINT)atoi(argv[i + 1]); H = (UINT)atoi(argv[i + 2]); i += 2; } else out = argv[i]; }
     CreateDirectoryA(".local", nullptr); CreateDirectoryA(out.c_str(), nullptr); out += "\\"; setvbuf(stdout, nullptr, _IONBF, 0);
     {   // the adapter whose name contains "NVIDIA"
         ComPtr<IDXGIFactory6> factory; Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "DXGI factory"); ComPtr<IDXGIAdapter1> adapter, pick;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, warp ? L"Microsoft Basic Render" : L"NVIDIA")) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
+        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, warp ? L"Microsoft Basic Render" : TestAdapter())) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
         if (!pick) { printf("FAILED: no adapter named %s\n", warp ? "Microsoft Basic Render Driver" : "NVIDIA"); return 2; }
-        Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device");
+        Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device"); if (getenv("RT_RAYREGEN")) statewatch::Watch(dev.Get());
         D3D12_FEATURE_DATA_D3D12_OPTIONS5 o5 = {}; dev->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &o5, sizeof o5);
         if (o5.RaytracingTier < D3D12_RAYTRACING_TIER_1_1) { printf("FAILED: no inline ray tracing (tier %d)\n", (int)o5.RaytracingTier); return 2; }
         D3D12_COMMAND_QUEUE_DESC q = {}; Check(dev->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "queue");
         Check(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&alloc)), "allocator");
-        Check(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc.Get(), nullptr, IID_PPV_ARGS(&list)), "list");
+        Check(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc.Get(), nullptr, IID_PPV_ARGS(&list)), "list"); if (getenv("RT_RAYREGEN")) statewatch::Watch(list.Get());
         Check(dev->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "fence"); fenceEvent = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     }
     refl.settings.ratio = 2; reflFull.settings.ratio = 1; LiteSettings(false);
@@ -747,7 +805,7 @@ int main(int argc, char** argv)
         Expect(st.Rel() < 0.03, "frame-to-frame change of the denoised glossy floor, still view: %.4f", st.Rel());
         double len = 0; long n = 0; const UINT tw = refl.TracedWidth(), th = refl.TracedHeight();
         for (UINT y = 0; y < th; ++y) for (UINT x = 0; x < tw; ++x) if (InstOf(material, (int)x * 2, (int)y * 2) == I_GLOSSY) { len += hist.at((int)x, (int)y)[3]; ++n; }
-        Expect(n > 0 && len / n > 20, "history on the glossy floor after 48 still frames: %.1f frames of 24", n ? len / n : 0.0);
+        ExpectOwn(n > 0 && len / n > 20, "history on the glossy floor after 48 still frames: %.1f frames of 24", n ? len / n : 0.0);
         SavePng(out + "denoised.png", den, RW(), RH(), 1);
     }
 
@@ -815,9 +873,9 @@ int main(int argc, char** argv)
         Stat m0 = Compare(res[0], ref, onM(I_MIRROR)), m1 = Compare(res[1], ref, onM(I_MIRROR)), g0 = Compare(res[0], ref, onM(I_GLOSSY)), p0 = Compare(res[0], ref, onM(I_PANEL)), p1 = Compare(res[1], ref, onM(I_PANEL));
         double len[2] = {}; long n = 0; const UINT tw = refl.TracedWidth(), th = refl.TracedHeight();
         for (UINT y = 0; y < th; ++y) for (UINT x = 0; x < tw; ++x) if (InstOf(mat, (int)x * 2, (int)y * 2) == I_GLOSSY) { len[0] += hist[0].at((int)x, (int)y)[3]; len[1] += hist[1].at((int)x, (int)y)[3]; ++n; }
-        Expect(m0.Rel() < 0.15 && g0.Rel() < 0.12 && p0.Rel() < 0.15, "at the last frame against a reference there: smooth floor %.4f, glossy floor %.4f, wall panel %.4f", m0.Rel(), g0.Rel(), p0.Rel());
+        ExpectOwn(m0.Rel() < 0.15 && g0.Rel() < 0.12 && p0.Rel() < 0.15, "at the last frame against a reference there: smooth floor %.4f, glossy floor %.4f, wall panel %.4f", m0.Rel(), g0.Rel(), p0.Rel());
         Expect(m0.Rel() <= m1.Rel() * 1.02 && p0.Rel() <= p1.Rel() * 1.02, "    history looked up at the reflected point's image against at the surface's: smooth floor %.4f / %.4f, wall panel %.4f / %.4f", m0.Rel(), m1.Rel(), p0.Rel(), p1.Rel());
-        Expect(n > 0 && len[0] / n > 12, "    history kept on the glossy floor while moving: %.1f frames of 24", n ? len[0] / n : 0.0);
+        ExpectOwn(n > 0 && len[0] / n > 12, "    history kept on the glossy floor while moving: %.1f frames of 24", n ? len[0] / n : 0.0);
         SavePng(out + "moving_camera.png", res[0], RW(), RH(), 1); SavePng(out + "moving_camera_reference.png", ref, RW(), RH(), 1);
     }
 
@@ -832,7 +890,7 @@ int main(int argc, char** argv)
         Opt rest = moved; rest.shiftWas = moved.shift; Frame(refl, cam, cam, rest); Stat f2 = Compare(ReadBack(refl.Result()), refNew, was); for (int i = 0; i < 6; ++i) Frame(refl, cam, cam, rest); Stat f8 = Compare(ReadBack(refl.Result()), refNew, was);
         for (int i = 0; i < 16; ++i) Frame(refl, cam, cam, rest); Img r24 = ReadBack(refl.Result()); Stat f24 = Compare(r24, refNew, was);
         SavePng(out + "moved_box_24.png", r24, RW(), RH(), 1); SavePng(out + "moved_box_reference.png", refNew, RW(), RH(), 1);
-        Expect(before.n > 500 && f8.Rel() < 0.25 * before.Rel() + 0.05, "where the floor mirrored the box and no longer does (%ld pixels): relative error before the jump %.3f, one frame after %.3f (last frame's picture still shows the box there), two after %.3f, eight after %.3f, 24 after %.3f", before.n, before.Rel(), f1.Rel(), f2.Rel(), f8.Rel(), f24.Rel());
+        ExpectOwn(before.n > 500 && f8.Rel() < 0.25 * before.Rel() + 0.05, "where the floor mirrored the box and no longer does (%ld pixels): relative error before the jump %.3f, one frame after %.3f (last frame's picture still shows the box there), two after %.3f, eight after %.3f, 24 after %.3f", before.n, before.Rel(), f1.Rel(), f2.Rel(), f8.Rel(), f24.Rel());
     }
 
     // ---- 9. render scale 0.667 with the game's jitter ---------------------------------------------------------------------------
@@ -881,6 +939,7 @@ int main(int argc, char** argv)
     waterChecks();
     groundChecks();
 
+    if (getenv("RT_RAYREGEN")) RayRegenEnd();
     printf("\n%s (%d failed). Pictures in %s\n", failures ? "FAILED" : "all checks passed", failures, out.c_str());
     return failures ? 1 : 0;
 }

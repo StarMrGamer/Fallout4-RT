@@ -34,6 +34,7 @@ struct ReflectFrame {
 };
 struct ReflectSettings {
     UINT  ratio = 2;                // 2: one ray for every 2 x 2 pixels (half resolution); 1: every pixel; 4: one for every 4 x 4 (read at Init)
+    UINT  gridWidth = 0, gridHeight = 0;  // the largest rendered picture the traced grid's textures are to hold (0: the output picture's size)
     float glossMin = 0.3f;          // surfaces below this gloss (target 30 x) are not traced: the game's cube map stays. 0.3 is where the game's own cube-map term starts
     float glossFade = 0.1f;         // the traced result takes over across this much gloss above the threshold
     float strengthMin = 0.02f;      // nor surfaces with less specular strength than this (target 30 y)

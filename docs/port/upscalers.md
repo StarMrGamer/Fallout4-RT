@@ -16,7 +16,8 @@ One that cannot run (its file is missing, the card or the driver refuses) is rep
 there is no DLSS, XeSS on an Intel card and FSR on any other, then the remaining one. The log says which and why
 (`upscaler:` lines).
 
-With FSR or XeSS the traced light goes through this project's own denoiser, because Ray Reconstruction belongs to DLSS.
+With FSR or XeSS the traced light goes through this project's own denoiser, because Ray Reconstruction belongs to DLSS. On a
+Radeon RX 9000 AMD's Ray Regeneration can take its place (`F4RHI_RAYREGEN`, off by default, `fsr_rayregen.md`).
 
 ## How it is built
 
@@ -37,6 +38,7 @@ With FSR or XeSS the traced light goes through this project's own denoiser, beca
 | File | From | Size |
 |---|---|---|
 | `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` | FidelityFX SDK 2.4.0, `Kits\FidelityFX\signedbin` | 0.04 + 57.7 MB |
+| `amd_fidelityfx_denoiser_dx12.dll` (only for Ray Regeneration) | FidelityFX SDK 2.4.0, the same folder | 9.0 MB |
 | `libxess.dll` | XeSS SDK 3.0.2, `bin` | 77.8 MB |
 
 Both licences allow passing these files on unchanged, with the maker's copyright notice and terms beside them

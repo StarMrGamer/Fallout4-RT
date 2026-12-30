@@ -3,7 +3,10 @@
 // sun reaches, found with `steps` rays toward the sun into the ray tracing scene. Output: that share in the red channel;
 // pixels that are not traced are left alone. f4rhi's apply pass (rhi\sun\godrays.inl) filters it and adds the scattered
 // light to the scene. The marching is rt\rt_godrays.hlsli, which rt\test checks offline.
-// Compiled by rhi\build.ps1 with dxc into out\godrays_ps.h. The vertex shader is rayview.hlsl's.
+// Compiled by rhi\build.ps1 with dxc twice, from the same code:
+//   out\godrays_ps.h  main, a pixel shader: what NVIDIA's cards run; the vertex shader is rayview.hlsl's.
+//   out\godrays_cs.h  csmain, a compute shader: what every other card runs (F4RHI_GODRAYS_CS=1 or 0 picks one by hand). On a
+//                     Radeon RX 9070 XT the first frame with shafts hung the graphics card (issue 17); the cause was a ray into an empty scene (RayViewEmpty in f4rhi.cpp), with either shader.
 Texture2D<float> depthTex : register(t0);
 RaytracingAccelerationStructure scene : register(t1);
 #include "cutout.hlsli"
@@ -22,7 +25,15 @@ float SunReaches(float3 p, float3 s)
 
 float3 Unproject(float2 ndc, float d) { float4 p = mul(clipToWorld, float4(ndc, d, 1)); return p.xyz / p.w; }
 
+// One body for both kinds of shader; `pos`: the output pixel's centre. NOT_TRACED: the pixel keeps what it has (only without F4RHI_GODRAYS_PACK).
+#ifdef GODRAYS_CS
+static bool s_skip = false;
+#define NOT_TRACED { s_skip = true; return 0; }
+float4 Shafts(float4 pos)
+#else
+#define NOT_TRACED discard
 float4 main(float4 pos : SV_Position) : SV_Target
+#endif
 {
     // `steps` bit 16 (F4RHI_GODRAYS_PACK): the traced pixels lie side by side in the top-left quarter of the rectangle
     // (output pixel i, j is the full-resolution pixel 2i, 2j) and every pixel this shader is run for is traced. Without
@@ -31,7 +42,7 @@ float4 main(float4 pos : SV_Position) : SV_Target
     uint2 px = uint2(pos.xy), cell; float2 at = pos.xy;
     // bits 17-18 (F4RHI_GODRAYS_STRIDE=4, packed only): 1 = every fourth pixel of every fourth row (output i, j is the pixel 4i, 4j).
     if (steps & 0x10000) { uint sh = 1 + ((steps >> 17) & 3); float s = float(1u << sh); cell = px; px = px << sh; at = pos.xy * s - (s * 0.5 - 0.5); }
-    else { if ((px.x | px.y) & 1) discard; cell = px >> 1; }
+    else { if ((px.x | px.y) & 1) NOT_TRACED; cell = px >> 1; }
     float2 size = float2(sizePacked & 0xffff, sizePacked >> 16);
     // bit 21 (F4RHI_GODRAYS_EDGES): where the 4 x 4 pixels of the block are not at one distance, the farthest or the nearest of them (GodRayPicksFar)
     if ((steps & 0x230000) == 0x230000) {
@@ -59,3 +70,16 @@ float4 main(float4 pos : SV_Position) : SV_Target
     float lit = GodRayMarch(eye, dir, len, toSun, steps & 0xffff, GodRayOffset(cell, phase), sigma);
     return float4(lit, lit, lit, len);   // alpha: the length traced (the pass that keeps earlier frames compares it)
 }
+
+#ifdef GODRAYS_CS
+RWTexture2D<float4> target : register(u0);
+[numthreads(8, 8, 1)]
+void csmain(uint3 id : SV_DispatchThreadID)
+{
+    uint2 end = uint2(sizePacked & 0xffff, sizePacked >> 16);
+    if (steps & 0x10000) { uint sh = 1 + ((steps >> 17) & 3); end = (end + (1u << sh) - 1) >> sh; }
+    if (any(id.xy >= end)) return;   // (the groups are 8 x 8: the last ones reach over the edge)
+    float4 v = Shafts(float4(float2(id.xy) + 0.5, 0, 1));
+    if (!s_skip) target[id.xy] = v;
+}
+#endif

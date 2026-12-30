@@ -5,7 +5,8 @@
 #include <ctype.h>
 #include <string.h>
 namespace metal {
-enum Class { kNone = 0, kPlain = 1, kTinted = 2, kPolished = 3 };   // kTinted: copper, bronze, brass, gold: orange and yellow are the metal's own colour, not rust or paint. kPolished: chrome: light grey is metal as well
+enum Class { kNone = 0, kPlain = 1, kTinted = 2, kPolished = 3, kQuiet = 4 };   // kQuiet: metal that keeps the look the game gave it; only the denoisers treat it as metal
+                                                                            // kTinted: copper, bronze, brass, gold: orange and yellow are the metal's own colour, not rust or paint. kPolished: chrome: light grey is metal as well
 struct Clues { char root[200], cube[200], colour[200], shine[200]; bool mirrors, blended, hair, decal; float scale, back; };   // paths in lower case with '/'; scale: the material's specular scale; back: its light from behind
 
 static inline bool Has(const char* s, const char* words)   // one of the words, parted by '|', is in s; a word that begins with '^' must not follow a letter, one that ends with '$' none may follow
@@ -24,6 +25,8 @@ static const char* const kNever = "viciousdog|/mongrel|anglerspit|/lure|barnacle
     "|comicsandmagazines|woodcrate|glassdiff|glasstile|rubberfloor|butchermeat|radstagstew|platesettings_d|platesettingsplastic|porcelain|hairbrush|fiberglass|coastsand|wooden|receiverleather|institutecouch|institutebed|bedroombed"
     "|monkoutfit|overseermaps|xraylightbox|billboards|signbanner|04banner|suitpackage|vfloortiles|coastalraider|gassign|paddleball|pictureframes|groundcables";   // made from a metal template or with a metal's reflection, and are not
 static const char* const kAlways = "";
+static const char* const kStill = "busstop/busstop01|filecabinet|genericshelving|airportjetway|utilitysink|hospital/gurney|vault_locker|vault_shelf|firepanel|bosradardish|chemicalshower|setdressing/tank/|radiotower"
+    "|ruin_kitchencabinet05|ruin_kitchencabinet06|nukacolamachine";   // sheet metal whose files say nothing about it: kQuiet
 static const char* const kMetalWords = "metal|steel|^iron$|chrome|copper|brass|bronze|alumin|^mtl|^rust|silver|^tin$|^girder|^rebar";
 static const char* const kOtherWords = "wood|plank|concrete|brick|cloth|fabric|leather|skin|plaster|paper|rock|dirt|grass|tree|leaf|leaves|plastic|rubber|glass|ceramic|carpet|ground|^mud|hair|flesh|bone|stone|marble|food|meat|^eye|poster|book|blood|bark|vine|flower";
 static const char* const kMachines = "powerarmor|createabot|robot|assaultron|protectron|sentrybot|mrhandy|handy|turret|vertibird|libertyprime|/synth|eyebot|roboticarm|/vehicles/|^vehicles/|prydwen|interiors/vault|setdressing/vault|^weapons/|/weapons/|airport|^armor/metal|submarine|^ship";
@@ -44,15 +47,15 @@ static inline Class Judge(const Clues& c)
     else if (Has(c.colour, kOtherWords)) say = -1;
     else if (Has(c.colour, kMetalWords)) say = 1;
     else if (Has(c.colour, kMachines)) say = c.mirrors || Has(c.colour, "weapons/") ? 1 : -1;
-    if (say <= 0 || alive) return kNone;
+    if (say <= 0 || alive) return !say && !alive && Has(c.colour, kStill) ? kQuiet : kNone;
     if (Has(cube, "bronze|copper|brass|gold") || (Has(c.colour, "copper|brass|bronze|^gold$") && !Has(c.colour, "painted"))) return kTinted;
     return Has(c.colour, "chrome|shoppingcart") ? kPolished : kPlain;   // (a chrome reflection image alone is no sign: whole painted cars, sinks and washing machines name one)
 }
 
 // The mark: a value of the material's light from behind (fBackLightPower), which the prepass writes into the albedo target's alpha. Metal has none of its own
-// (0 in 99 of 100 such files). 224 .. 235 of 255: class and how strongly the material is told to shine, four steps. metal.hlsli reads it.
+// (0 in 99 of 100 such files). 224 .. 235 of 255: class and how strongly the material is told to shine, four steps; 236: kQuiet. metal.hlsli reads it.
 static const int kFirst = 224;
-static inline float Mark(Class k, float scale) { const int step = scale <= 0.35f ? 0 : scale <= 0.65f ? 1 : scale <= 1.05f ? 2 : 3; return (kFirst + (k - 1) * 4 + step) / 255.0f; }
+static inline float Mark(Class k, float scale) { if (k == kQuiet) return (kFirst + 12) / 255.0f; const int step = scale <= 0.35f ? 0 : scale <= 0.65f ? 1 : scale <= 1.05f ? 2 : 3; return (kFirst + (k - 1) * 4 + step) / 255.0f; }
 static inline float Clear(float back) { return back > 223.5f / 255 && back < 236.5f / 255 ? 223.0f / 255 : back; }   // another material's own value that would read as a mark
 
 // The binary material file as the game's own reader (exe+0x27bf030) goes through it. False: not one, or not a lighting material.

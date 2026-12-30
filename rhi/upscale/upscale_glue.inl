@@ -19,9 +19,8 @@ static void UpscalerStart(ID3D11Device* device, UINT width, UINT height)
     const bool noDlss = EnvIs("F4RHI_UPSCALER_TEST", "nodlss"), asIntel = EnvIs("F4RHI_UPSCALER_TEST", "intel");   // for trying the choice below on an NVIDIA card (NGX finds copies of its files elsewhere on the PC, so hiding them shows nothing)
     if (!g_upKind && (noDlss || asIntel)) { g_dlss = 0; Log("upscaler: test: as if DLSS could not run%s", asIntel ? " and the card were Intel's" : ""); }
     if (!g_upKind && !g_dlss && !off) {
-        const LUID id = g.device12->GetAdapterLuid(); UINT vendor = 0; ComPtr<IDXGIFactory4> f; ComPtr<IDXGIAdapter1> a; DXGI_ADAPTER_DESC1 d = {};
-        if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&f))) && SUCCEEDED(f->EnumAdapterByLuid(id, IID_PPV_ARGS(&a))) && SUCCEEDED(a->GetDesc1(&d))) vendor = d.VendorId;
-        const int first = vendor == 0x8086 || asIntel ? f4up::kXess : f4up::kFsr, second = first == f4up::kFsr ? f4up::kXess : f4up::kFsr;
+        DXGI_ADAPTER_DESC1 d = {}; if (const ComPtr<IDXGIAdapter1> a = cards::Adapter()) a->GetDesc1(&d);
+        const int first = d.VendorId == f4cards::kIntel || asIntel ? f4up::kXess : f4up::kFsr, second = first == f4up::kFsr ? f4up::kXess : f4up::kFsr;
         if (!(first != asked && use(first)) && second != asked) use(second);
     }
     if (g_upKind) { g_dlss = 1; for (int i = 0; i < 4; ++i) f4up::RenderSize(i, width, height, &g_dlssOptimal[i][0], &g_dlssOptimal[i][1]); g_dlssOptimal[4][0] = width; g_dlssOptimal[4][1] = height;

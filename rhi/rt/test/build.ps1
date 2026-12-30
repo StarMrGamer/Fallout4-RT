@@ -27,8 +27,8 @@ $shaders = @(
     @('rt_gi.hlsl', 'trace', 'kRtGiTraceCs', 'rt_gi_trace_cs.h'),
     @('rt_gi.hlsl', 'upsample', 'kRtGiUpsampleCs', 'rt_gi_upsample_cs.h'),
     @('rt_gi.hlsl', 'downsample', 'kRtGiDownsampleCs', 'rt_gi_downsample_cs.h'),
-    @('rt_denoise.hlsl', 'temporal', 'kRtTemporalCs', 'rt_temporal_cs.h'),
-    @('rt_denoise.hlsl', 'atrous', 'kRtAtrousCs', 'rt_atrous_cs.h'),
+    @('rt_denoise.hlsl', 'temporal', 'kRtTemporalCs', 'rt_temporal_cs.h'), @('rt_denoise.hlsl', 'spots_give', 'kRtSpotsGiveCs', 'rt_spots_give_cs.h'), @('rt_denoise.hlsl', 'spots_take', 'kRtSpotsTakeCs', 'rt_spots_take_cs.h'),
+    @('rt_denoise.hlsl', 'atrous', 'kRtAtrousCs', 'rt_atrous_cs.h'), @('rt_denoise.hlsl', 'change', 'kRtChangeCs', 'rt_change_cs.h'), @('rt_denoise.hlsl', 'level_blocks', 'kRtLevelBlocksCs', 'rt_level_blocks_cs.h'), @('rt_denoise.hlsl', 'level', 'kRtLevelCs', 'rt_level_cs.h'),
     @('rt_lights.hlsl', 'trace', 'kRtLightsTraceCs', 'rt_lights_trace_cs.h'),
     @('rt_lights.hlsl', 'accumulate', 'kRtLightsAccumulateCs', 'rt_lights_accumulate_cs.h'),
     @('rt_lights.hlsl', 'resolve', 'kRtLightsResolveCs', 'rt_lights_resolve_cs.h'),
@@ -93,6 +93,11 @@ $cl = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /wd4505 /D_CRT_SECURE
       '\lights_test.exe" /link /DEBUG:NONE d3d12.lib dxgi.lib d3dcompiler.lib'
 cmd /c $cl
 if ($LASTEXITCODE) { throw "build of lights_test failed ($LASTEXITCODE)" }
+if (Test-Path (Join-Path $root 'rhi\out\godrays_cs.h')) {   # (rhi\build.ps1 has made the DLL's own shaders)
+    $cl = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /D_CRT_SECURE_NO_WARNINGS "' + $here + '\shafts_test.cpp" /Fo"' + $out + '\\" /Fe"' + $out + '\shafts_test.exe" /link /DEBUG:NONE d3d12.lib dxgi.lib user32.lib'
+    cmd /c $cl
+    if ($LASTEXITCODE) { throw "build of shafts_test failed ($LASTEXITCODE)" }
+}
 if ($Run) { Push-Location $root; try { & (Join-Path $out 'rt_test.exe'); if ($LASTEXITCODE) { throw "rt_test failed ($LASTEXITCODE)" }
     & (Join-Path $out 'rt_test.exe') -scale; if ($LASTEXITCODE) { throw "rt_test -scale failed ($LASTEXITCODE)" }   # render scale and jitter (rt_test_scale.inl; docs\port\rt_scale.md)
     & (Join-Path $out 'rt_test.exe') .local\rt_test_transmit -transmit; if ($LASTEXITCODE) { throw "rt_test -transmit failed ($LASTEXITCODE)" }   # light through thin surfaces (rt_test_transmit.inl; docs\port\rt_transmission.md)

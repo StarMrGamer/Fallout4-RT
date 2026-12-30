@@ -13,7 +13,12 @@
 #include "rt_gi_upsample_cs.h"
 #include "rt_gi_downsample_cs.h"
 #include "rt_temporal_cs.h"
+#include "rt_spots_give_cs.h"
+#include "rt_spots_take_cs.h"
 #include "rt_atrous_cs.h"
+#include "rt_change_cs.h"
+#include "rt_level_blocks_cs.h"
+#include "rt_level_cs.h"
 #include "rt_lights_trace_cs.h"
 #include "rt_lights_accumulate_cs.h"
 #include "rt_lights_resolve_cs.h"
@@ -26,7 +31,7 @@ namespace rtp {
 static_assert(sizeof(Constants) == 592, "Constants must match RtCb in rt_common.hlsli");
 static_assert(sizeof(Light) == 64, "Light must match RtLight in rt_common.hlsli");
 static_assert(sizeof(Instance) == 64, "Instance must match RtInstance in rt_common.hlsli");
-enum { P_PREP, P_SHADOW, P_GI_TRACE, P_GI_UPSAMPLE, P_TEMPORAL, P_ATROUS, P_LS_TRACE, P_LS_ACCUMULATE, P_LS_RESOLVE, P_LS_DOWN, P_LS_CENSUS, P_GI_DOWNSAMPLE, P_COUNT };
+enum { P_PREP, P_SHADOW, P_GI_TRACE, P_GI_UPSAMPLE, P_TEMPORAL, P_ATROUS, P_LS_TRACE, P_LS_ACCUMULATE, P_LS_RESOLVE, P_LS_DOWN, P_LS_CENSUS, P_GI_DOWNSAMPLE, P_CHANGE, P_LEVEL_BLOCKS, P_LEVEL, P_SPOTS_GIVE, P_SPOTS_TAKE, P_COUNT };
 enum { kFrameSets = 4, kCbSlots = 64, kCbSize = 768 };
 const D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, kWrite = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
@@ -162,7 +167,8 @@ bool Passes::Init(ID3D12Device5* device, UINT width, UINT height, UINT maxMateri
     static const struct { const unsigned char* code; size_t size; } shaders[P_COUNT] = {
         { kRtPrepCs, sizeof kRtPrepCs }, { kRtShadowCs, sizeof kRtShadowCs }, { kRtGiTraceCs, sizeof kRtGiTraceCs },
         { kRtGiUpsampleCs, sizeof kRtGiUpsampleCs }, { kRtTemporalCs, sizeof kRtTemporalCs }, { kRtAtrousCs, sizeof kRtAtrousCs },
-        { kRtLightsTraceCs, sizeof kRtLightsTraceCs }, { kRtLightsAccumulateCs, sizeof kRtLightsAccumulateCs }, { kRtLightsResolveCs, sizeof kRtLightsResolveCs }, { kRtLightsDownCs, sizeof kRtLightsDownCs }, { kRtLightsCensusCs, sizeof kRtLightsCensusCs }, { kRtGiDownsampleCs, sizeof kRtGiDownsampleCs } };
+        { kRtLightsTraceCs, sizeof kRtLightsTraceCs }, { kRtLightsAccumulateCs, sizeof kRtLightsAccumulateCs }, { kRtLightsResolveCs, sizeof kRtLightsResolveCs }, { kRtLightsDownCs, sizeof kRtLightsDownCs }, { kRtLightsCensusCs, sizeof kRtLightsCensusCs }, { kRtGiDownsampleCs, sizeof kRtGiDownsampleCs }, { kRtChangeCs, sizeof kRtChangeCs }, { kRtLevelBlocksCs, sizeof kRtLevelBlocksCs }, { kRtLevelCs, sizeof kRtLevelCs }, { kRtSpotsGiveCs, sizeof kRtSpotsGiveCs }, { kRtSpotsTakeCs, sizeof kRtSpotsTakeCs } };
+    static_assert(P_COUNT <= kPipelines, "a place for every pipeline");
     for (int i = 0; i < P_COUNT; ++i) {
         D3D12_COMPUTE_PIPELINE_STATE_DESC d = {}; d.pRootSignature = root_.Get(); d.CS.pShaderBytecode = shaders[i].code; d.CS.BytecodeLength = shaders[i].size;
         if (FAILED(device->CreateComputePipelineState(&d, IID_PPV_ARGS(&pso_[i])))) { error_ = "pipeline state"; return false; }
@@ -194,15 +200,15 @@ bool Passes::Init(ID3D12Device5* device, UINT width, UINT height, UINT maxMateri
     ok = ok && MakeTex(shFilt_[0], w_, h_, F) && (!gi || MakeTex(giFilt_[0], hw_, hh_, F));   // where a denoiser's result lands, NRD's too
     // the rest of the own denoiser's textures wait until it runs (OwnTextures): with NRD denoising a signal they are never made
     for (int i = 0; i < 2; ++i) { shHist_[i].r.Reset(); shMom_[i].r.Reset(); giHist_[i].r.Reset(); giMom_[i].r.Reset(); }
-    shFilt_[1].r.Reset(); giFilt_[1].r.Reset(); giRawFull_.r.Reset(); (void)M;
+    shFilt_[1].r.Reset(); giFilt_[1].r.Reset(); giRawFull_.r.Reset(); giOutside_.r.Reset(); giLevel_[0].r.Reset(); giLevel_[1].r.Reset(); giChange_[0].r.Reset(); giChange_[1].r.Reset(); giGive_.r.Reset(); (void)M;
     if (!ok) { error_ = "textures"; return false; }
     return true;
 }
 bool Passes::OwnTextures(UINT scale)
 {
-    const DXGI_FORMAT F = DXGI_FORMAT_R16G16B16A16_FLOAT, M = DXGI_FORMAT_R16G16_FLOAT; const bool full = scale == 1;
+    const DXGI_FORMAT F = DXGI_FORMAT_R16G16B16A16_FLOAT, M = scale == 1 ? DXGI_FORMAT_R16G16_FLOAT : F; const bool full = scale == 1;   // (the indirect light's moments: with what "change" adds up)
     const UINT w = full ? w_ : hw_, h = full ? h_ : hh_; Tex* hist = full ? shHist_ : giHist_; Tex* mom = full ? shMom_ : giMom_; Tex* filt = full ? shFilt_ : giFilt_;
-    const bool ok = MakeTex(hist[0], w, h, F) && MakeTex(hist[1], w, h, F) && MakeTex(mom[0], w, h, M) && MakeTex(mom[1], w, h, M) && MakeTex(filt[1], w, h, F);
+    const bool ok = MakeTex(hist[0], w, h, F) && MakeTex(hist[1], w, h, F) && MakeTex(mom[0], w, h, M) && MakeTex(mom[1], w, h, M) && MakeTex(filt[1], w, h, F) && (full || (MakeTex(giChange_[0], (w + 7) / 8, (h + 7) / 8, F) && MakeTex(giChange_[1], (w + 7) / 8, (h + 7) / 8, F)));
     if (!ok) { for (int i = 0; i < 2; ++i) { hist[i].r.Reset(); mom[i].r.Reset(); } filt[1].r.Reset(); }
     ownAt_[full ? 0 : 1] = cur_ - 2;   // new textures hold nothing
     return ok;
@@ -224,6 +230,7 @@ static DXGI_FORMAT ReadFormat(DXGI_FORMAT f)
     case DXGI_FORMAT_R24G8_TYPELESS: case DXGI_FORMAT_D24_UNORM_S8_UINT: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
     case DXGI_FORMAT_R32_TYPELESS: case DXGI_FORMAT_D32_FLOAT: return DXGI_FORMAT_R32_FLOAT;
     case DXGI_FORMAT_R16G16_TYPELESS: return DXGI_FORMAT_R16G16_FLOAT;
+    case DXGI_FORMAT_R8G8B8A8_TYPELESS: return DXGI_FORMAT_R8G8B8A8_UNORM;
     default: return f;
     }
 }
@@ -245,7 +252,7 @@ void Passes::Tables(ID3D12GraphicsCommandList4* list, ID3D12Resource* const srv[
     }
     list->SetComputeRootDescriptorTable(6, gpu);
 }
-void Passes::Dispatch(ID3D12GraphicsCommandList4* list, int pipeline, const char* name, UINT w, UINT h, Tex* const own[kSrvs - 4], Tex* const uav[kUavs], UINT a, UINT b, float c, ID3D12Resource* extB, UINT bits, ID3D12Resource* extA)
+void Passes::Dispatch(ID3D12GraphicsCommandList4* list, int pipeline, const char* name, UINT w, UINT h, Tex* const own[kSrvs - 4], Tex* const uav[kUavs], UINT a, UINT b, float c, ID3D12Resource* extB, UINT bits, ID3D12Resource* extA, ID3D12Resource* extGeoPrev)
 {
     ID3D12Resource* srv[kSrvs] = { blue_.r.Get(), frame_.depth, frame_.normal, frame_.motion }; ID3D12Resource* out[kUavs] = {};
     if (inMotionSlot_) { Use(list, *inMotionSlot_, kRead); srv[3] = inMotionSlot_->r.Get(); }
@@ -253,6 +260,7 @@ void Passes::Dispatch(ID3D12GraphicsCommandList4* list, int pipeline, const char
     for (int i = 0; i < kUavs; ++i) if (uav[i]) { Use(list, *uav[i], kWrite); out[i] = uav[i]->r.Get(); }
     if (extB) srv[4 + 3] = extB;   // t_b
     if (extA) srv[4 + 2] = extA;   // t_a
+    if (extGeoPrev) srv[4 + 1] = extGeoPrev;   // t_geoPrev
     Tables(list, srv, out);
     UINT k[4] = { a, b, 0, (reset_ ? 1u : 0u) | (pipeline == P_TEMPORAL && a == 2 && !(bits & 8) ? 2u : 0u) | bits }; memcpy(&k[2], &c, 4);   // bit 1: the indirect light's history test (rt_denoise.hlsl)
     list->SetPipelineState(pso_[pipeline].Get());
@@ -321,7 +329,7 @@ void Passes::Begin(ID3D12GraphicsCommandList4* list, const Frame& frame)
     geoCur_ = cur_ & 1; prepFrame_ = cur_;
     Tex* srv[kSrvs - 4] = {}; Tex* uav[kUavs] = { &geo_[cur_ & 1], &geoHalf_[cur_ & 1], nullptr };
     Dispatch(list, P_PREP, "prep", rw_, rh_, srv, uav, 0, 0, 0);
-    nrdBegun_ = false; nrdRan_ = 0;
+    nrdBegun_ = false; nrdRan_ = 0; outsideRan_ = 0; giHeld_ = giHanded_ = false;
     if (frame_.c.flags & FLAG_OCCLUDER_DIST) {   // NRD's guides and camera (rt_nrd.h)
         Use(list, geo_[cur_ & 1], kRead);
         // Constants::clipToWorld has the projection's jitter in (the traces rebuild the point that was drawn); NRD
@@ -340,13 +348,22 @@ void Passes::Denoise(ID3D12GraphicsCommandList4* list, const char* what, UINT sc
     if (!hist[0].r && !OwnTextures(scale)) { error_ = "textures (the own denoiser's history)"; *result = &raw; return; }   // (out of memory: the raw trace)
     const bool sun = hist == shHist_, own = sun || hist == giHist_;   // (the local lights' chains keep their own account of a gap: lsLast_, lsReset_)
     UINT skipped = ~1u; UINT& ranAt = own ? ownAt_[sun ? 0 : 1] : skipped; const bool gap = own && ranAt + 1 != cur_; ranAt = cur_;   // did not run last frame (NRD had the signal, or the textures are new): no history
-    { Tex* srv[kSrvs - 4] = { &geo[c], &geo[p], &raw, &hist[p], &mom[p], nullptr }; Tex* uav[kUavs] = { &hist[c], &mom[c], &filt[0] };
+    const bool blocks = hist == giHist_ && giChange_[1].r;
+    // white spots shared out over their neighbours (Settings::giSpots); filt[1] is free until the first round below
+    const UINT share = hist == giHist_ && settings.giSpots > 0 && (giGive_.r || MakeTex(giGive_, hw_, hh_, DXGI_FORMAT_R32G32B32A32_FLOAT)) ? 64u : 0u; Tex* in = &raw;
+    if (share) {
+        { Tex* srv[kSrvs - 4] = { &geo[c], nullptr, &raw, nullptr, nullptr, nullptr }; Tex* uav[kUavs] = { &giGive_, nullptr, nullptr }; Dispatch(list, P_SPOTS_GIVE, "gi spots", w, h, srv, uav, scale, (UINT)(settings.giSpots * 4), 0); }
+        { Tex* srv[kSrvs - 4] = { &geo[c], nullptr, &raw, &giGive_, nullptr, nullptr }; Tex* uav[kUavs] = { &filt[1], nullptr, nullptr }; Dispatch(list, P_SPOTS_TAKE, "gi spots", w, h, srv, uav, scale, 0, 0); }
+        in = &filt[1];
+    }
+    { Tex* srv[kSrvs - 4] = { &geo[c], &geo[p], in, &hist[p], &mom[p], blocks ? &giChange_[p] : nullptr }; Tex* uav[kUavs] = { &hist[c], &mom[c], &filt[0] };
       snprintf(name, sizeof name, "%s temporal", what);
-      Dispatch(list, P_TEMPORAL, name, w, h, srv, uav, scale, maxHistory, clampK, nullptr, d | (gap ? 1u : 0u)); }
+      Dispatch(list, P_TEMPORAL, name, w, h, srv, uav, scale, maxHistory, clampK, nullptr, d | share | (gap ? 1u : 0u)); }
+    if (blocks) { Tex* srv[kSrvs - 4] = { &geo[c], nullptr, &mom[c], &giChange_[p], nullptr, nullptr }; Tex* uav[kUavs] = { &giChange_[c], nullptr, nullptr }; Dispatch(list, P_CHANGE, "gi change", (w + 7) / 8, (h + 7) / 8, srv, uav, scale, 0, 0, nullptr, gap ? 1u : 0u); }
     for (UINT i = 0; i < iterations; ++i) {
         Tex* srv[kSrvs - 4] = { &geo[c], nullptr, &filt[i & 1], nullptr, nullptr, nullptr }; Tex* uav[kUavs] = { &filt[(i & 1) ^ 1], nullptr, nullptr };
         snprintf(name, sizeof name, "%s atrous %u", what, i);
-        Dispatch(list, P_ATROUS, name, w, h, srv, uav, scale, 1u << i, sigma, nullptr, sun && settings.atrousSkipFlat ? 4u : 0u);
+        Dispatch(list, P_ATROUS, name, w, h, srv, uav, scale, 1u << i, sigma, nullptr, sun && settings.atrousSkipFlat ? 4u : d & 32u);
     }
     *result = &filt[iterations & 1];
 }
@@ -354,9 +371,17 @@ void Passes::Denoise(ID3D12GraphicsCommandList4* list, const char* what, UINT sc
 void Passes::Shadow(ID3D12GraphicsCommandList4* list)
 {
     Tex* srv[kSrvs - 4] = { &geo_[cur_ & 1] }; Tex* uav[kUavs] = { &shRaw_, nullptr, nullptr };
-    Dispatch(list, P_SHADOW, "shadow trace", rw_, rh_, srv, uav, 0, 0, 0);
+    const bool hand = Outside(HAND_SUN);
+    Dispatch(list, P_SHADOW, "shadow trace", rw_, rh_, srv, uav, 0, 0, 0, nullptr, hand ? 0x100u : 0u);
     Tex* out = &shRaw_; nrdRan_ &= ~1u;
-    if (settings.denoise && settings.nrdShadow && nrdBegun_) {   // SIGMA; its result lands where the own denoiser's would
+    if (hand) {
+        Use(list, shRaw_, kRead); Use(list, shFilt_[0], kWrite);
+        const HandOver h = { HAND_SUN, shRaw_.r.Get(), nullptr, shFilt_[0].r.Get(), nullptr, rw_, rh_, 1, reset_, &frame_.c };
+        if (outside(list, h)) outsideRan_ |= HAND_SUN;
+        Restore(list);
+        if (outsideRan_ & HAND_SUN) { Use(list, shFilt_[0], kRead); shadowResult_ = shFilt_[0].r.Get(); return; }
+    }
+    if (settings.denoise && settings.nrdShadow && nrdBegun_ && !hand) {   // SIGMA; its result lands where the own denoiser's would
         rtnrd::ShadowArgs a; a.trace = shRaw_.r.Get(); memcpy(a.toLight, frame_.c.toSun, sizeof a.toLight); a.frames = settings.nrdShadowFrames; a.label = "shadow nrd";
         Use(list, shRaw_, kRead); Use(list, shFilt_[0], kWrite);
         if (nrd->Shadow(list, *this, nrdShadowSignal, a, shFilt_[0].r.Get())) { out = &shFilt_[0]; nrdRan_ |= 1; }
@@ -381,15 +406,54 @@ void Passes::Gi(ID3D12GraphicsCommandList4* list)
         giResult_ = giRawFull_.r.Get(); giHalfResult_ = giPrev_.r.Get(); giHistory_ = giPrev_.r.Get();
         return;
     }
+    giHanded_ = Outside(HAND_GI);
     { Tex* srv[kSrvs - 4] = { &geo_[c], &geoHalf_[p], &giPrev_ }; Tex* uav[kUavs] = { &giRaw_, nullptr, nullptr };
-      Dispatch(list, P_GI_TRACE, "gi trace", rhw_, rhh_, srv, uav, 2, 0, 0, (frame_.c.flags & FLAG_LIT) ? frame_.lit : nullptr); }
-    Tex* out = &giRaw_;
-    if (settings.denoise && settings.nrdGi && nrdBegun_) {   // ReLAX at half resolution
+      Dispatch(list, P_GI_TRACE, "gi trace", rhw_, rhh_, srv, uav, 2, 0, 0, (frame_.c.flags & FLAG_LIT) ? frame_.lit : nullptr, giHanded_ ? 0x100u : 0u); }
+    if (giHanded_ && settings.giHold) { giHeld_ = true; return; }
+    GiRest(list);
+}
+bool Passes::GiHandOver(ID3D12GraphicsCommandList4* list, HandOver& h)
+{
+    if (!giHanded_ || !giRaw_.r) return false;
+    // (its result lands beside the own filter's textures, which runs as well: GiRest)
+    const DXGI_FORMAT F = DXGI_FORMAT_R16G16B16A16_FLOAT; const bool beside = settings.scatter || settings.level || settings.metalMark;
+    if (beside && !giOutside_.r && MakeTex(giOutside_, hw_, hh_, F) && !(MakeTex(giLevel_[0], (hw_ + 7) / 8, (hh_ + 7) / 8, F) && MakeTex(giLevel_[1], (hw_ + 7) / 8, (hh_ + 7) / 8, F))) giOutside_.r.Reset();
+    giTo_ = beside && giOutside_.r ? &giOutside_ : &giFilt_[0];
+    Use(list, giRaw_, kRead); Use(list, *giTo_, kWrite);
+    h = { HAND_GI, giRaw_.r.Get(), nullptr, giTo_->r.Get(), nullptr, rhw_, rhh_, 2, reset_, &frame_.c };
+    return true;
+}
+void Passes::GiFinish(ID3D12GraphicsCommandList4* list)
+{
+    if (!giHeld_) return;
+    giHeld_ = false; Restore(list); GiRest(list);   // (other passes have set their own heap and root signature since)
+}
+// Everything after the trace: the denoiser, next frame's texture for further bounces, the step to full resolution.
+void Passes::GiRest(ID3D12GraphicsCommandList4* list)
+{
+    const UINT c = cur_ & 1; Tex* out = &giRaw_; HandOver h;
+    if (giHanded_ && GiHandOver(list, h)) {
+        if (outside(list, h)) { out = giTo_; outsideRan_ |= HAND_GI; }
+        Restore(list);
+    }
+    const bool taken = (outsideRan_ & HAND_GI) != 0;
+    if (settings.denoise && settings.nrdGi && nrdBegun_ && !giHanded_) {   // ReLAX at half resolution
         rtnrd::RadianceArgs a; a.diffuse = giRaw_.r.Get(); a.frames = settings.nrdGiFrames; a.fastFrames = settings.nrdGiFastFrames; a.atrous = settings.nrdGiAtrous; a.prepassBlur = settings.nrdGiPrepass; a.label = "gi nrd";
         Use(list, giRaw_, kRead); Use(list, giFilt_[0], kWrite);
         if (nrd->Radiance(list, *this, nrdGiSignal, a, giFilt_[0].r.Get())) { out = &giFilt_[0]; nrdRan_ |= 2; }
     }
-    if (settings.denoise && !(nrdRan_ & 2)) Denoise(list, "gi", 2, giRaw_, giHist_, giMom_, giFilt_, geoHalf_, settings.giHistory, settings.giClamp, settings.giAtrous, settings.giSigma, &out);
+    if (settings.denoise && !taken && !(nrdRan_ & 2)) Denoise(list, "gi", 2, giRaw_, giHist_, giMom_, giFilt_, geoHalf_, settings.giHistory, settings.giClamp, settings.giAtrous, settings.giSigma, &out, settings.scatter ? 32u : 0u);
+    // The own filter runs beside the other denoiser: that one leaves grass and other tangles as raw as they came (it tells surfaces apart by their
+    // normals), and its brightness wanders. So tangles are this filter's, metal too (Settings::metalMark), and so is the brightness of all the rest (rt_denoise.hlsl "level").
+    if (taken && out == &giOutside_ && settings.giAtrous) {
+        Tex* own = &giRaw_; Denoise(list, "gi", 2, giRaw_, giHist_, giMom_, giFilt_, geoHalf_, settings.giHistory, settings.giClamp, settings.giAtrous, settings.giSigma, &own, settings.scatter ? 32u : 0u);
+        if (own != &giRaw_) {
+            ID3D12Resource* const marks = settings.metalMark; const UINT metal = marks ? 2u : 0u;   // LEVEL_METAL
+            if (settings.level) { Tex* srv[kSrvs - 4] = { &geoHalf_[c], nullptr, own, &giOutside_, nullptr, nullptr }; Tex* uav[kUavs] = { &giLevel_[0], &giLevel_[1], nullptr }; Dispatch(list, P_LEVEL_BLOCKS, "gi level", (rhw_ + 7) / 8, (rhh_ + 7) / 8, srv, uav, 2, metal, 0, nullptr, 0, nullptr, marks); }
+            Tex* to = own == &giFilt_[0] ? &giFilt_[1] : &giFilt_[0]; Tex* srv[kSrvs - 4] = { &geoHalf_[c], nullptr, own, &giOutside_, &giLevel_[0], &giLevel_[1] }; Tex* uav[kUavs] = { to, nullptr, nullptr };
+            Dispatch(list, P_LEVEL, "gi level", rhw_, rhh_, srv, uav, 2, (settings.level ? 1u : 0u) | metal, 0, nullptr, 0, nullptr, marks); out = to;
+        }
+    }
     Use(list, *out, D3D12_RESOURCE_STATE_COPY_SOURCE); Use(list, giPrev_, D3D12_RESOURCE_STATE_COPY_DEST);
     { D3D12_TEXTURE_COPY_LOCATION dst = {}, src = {}; dst.pResource = giPrev_.r.Get(); src.pResource = out->r.Get(); D3D12_BOX box = { 0, 0, 0, rhw_, rhh_, 1 };
       list->CopyTextureRegion(&dst, 0, 0, 0, &src, &box); }   // next frame's hits read it (further bounces); only the rendered rectangle
@@ -485,7 +549,9 @@ bool Passes::Lights(ID3D12GraphicsCommandList4* list, const Frame& frameIn, cons
     // last frame's shares, reservoirs, the average of an estimated unshadowed light).
     Frame frame = frameIn;
     const bool noRays = (frame.c.lsFlags & LS_NOSHADOW) != 0;
-    const bool userRaw = settings.lightsRaw || !(settings.denoise && settings.lightsDenoise);
+    const bool hand = Outside(HAND_LIGHTS) && settings.lightsDenoise && !settings.lightsRaw && !noRays && in.view == 0;   // the raw estimates, put together, go to Passes::outside
+    if (hand) frame.c.flags |= FLAG_WHITE_NOISE;
+    const bool userRaw = hand || settings.lightsRaw || !(settings.denoise && settings.lightsDenoise);
     const bool den = !userRaw && !noRays && in.view != 2;
     const bool carry = !userRaw && !lsHookRaw_;
     const bool half = den && !denoiser && settings.lightsHalf;
@@ -517,7 +583,7 @@ bool Passes::Lights(ID3D12GraphicsCommandList4* list, const Frame& frameIn, cons
     // The player's own light with its rays every other frame (Constants::pad2 >= 1 and pad1 bits 2..3, rt_pipboy.h), while
     // nothing is denoised here: the one-ray estimates are written to lsShare_[c] (free then) in place of lsRaw_, so that
     // the next frame's trace finds them (rawT below). p_b bit 0 tells the trace that last frame's are there.
-    const bool hold = !den && !noRays && frame.c.pad2 >= 1.0f && (((UINT)frame.c.pad1 >> 2) & 3u) != 0 && in.view == 0;
+    const bool hold = !den && !noRays && !hand && frame.c.pad2 >= 1.0f && (((UINT)frame.c.pad1 >> 2) & 3u) != 0 && in.view == 0;
     if (ok && hold) ok = LsNeed(lsShare_[0], rw, rh, F) && LsNeed(lsShare_[1], rw, rh, F);
     if (!ok) { reset_ = wasReset; return false; }
     const bool holdPrev = hold && !lsReset_ && lsHeldAt_ + 1 == prepFrame_;
@@ -559,7 +625,7 @@ bool Passes::Lights(ID3D12GraphicsCommandList4* list, const Frame& frameIn, cons
             }
             if (answer == DENOISE_BUILTIN) {
                 if (denoiser) { const bool was = lsReset_; if (!chain(ch, rw, rh)) { reset_ = wasReset; return false; } if (lsReset_ && !was) reset_ = true; }
-                Denoise(list, ch ? "lights specular" : "lights diffuse", half ? 2 : 1, *noisy, hist, mom, filt, half ? geoHalf_ : geo_, settings.lightsHistory, settings.lightsClamp, settings.lightsAtrous, settings.lightsSigma, &out, (ch ? 16u : 0u) | 8u);   // bit 3: the shadow kind of history clamp at half resolution too
+                Denoise(list, ch ? "lights specular" : "lights diffuse", half ? 2 : 1, *noisy, hist, mom, filt, half ? geoHalf_ : geo_, settings.lightsHistory, settings.lightsClamp, settings.lightsAtrous, settings.lightsSigma, &out, (ch ? 16u : 0u) | 8u | (settings.scatter ? 32u : 0u));   // bit 3: the shadow kind of history clamp at half resolution too
             }
             if (out) { if (ch) { shareS = out; sBits = 0; } else shareD = out; }
         }
@@ -575,6 +641,12 @@ bool Passes::Lights(ID3D12GraphicsCommandList4* list, const Frame& frameIn, cons
       Dispatch(list, P_LS_RESOLVE, "lights resolve", rw, rh, srv, uav, a, 0, shareD == rawT ? 0.0f : k.lsSnap); inMotionSlot_ = nullptr; }
     Use(list, *outD, kRead); Use(list, lsOutS_, kRead); if (den) Use(list, lsShare_[c], kRead);
     lsDiffuse_ = outD->r.Get(); lsSpecular_ = lsOutS_.r.Get(); lsShares_ = den ? lsShare_[c].r.Get() : nullptr;
+    outsideRan_ &= ~HAND_LIGHTS;
+    if (hand) {
+        const HandOver h = { HAND_LIGHTS, lsDiffuse_, lsSpecular_, lsDiffuse_, lsSpecular_, rw, rh, 1, lsReset_, &frame_.c };
+        if (outside(list, h)) outsideRan_ |= HAND_LIGHTS;
+        Restore(list);
+    }
     lsBytes_ = 0; for (Tex* t : all) if (t->r) { const D3D12_RESOURCE_DESC d = t->r->GetDesc(); lsBytes_ += d.Width * d.Height * (d.Format == M ? 4u : 8u); }
     lsLast_ = prepFrame_; lsReset_ = false; reset_ = wasReset;
     return true;

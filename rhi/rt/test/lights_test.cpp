@@ -497,22 +497,25 @@ static void PipboyCheck(const Camera& cam, const std::string& out)
     }
     objects[iPlayer].on = false; SetLamps(RoomLamps(20, false)); passes.ResetHistory(); LFrame(cam, cam, LOpt()); albedoImg = RB(gAlbedo.Get());
 }
+#ifdef F4RHI_RAYREGEN
+#include "lights_test_rayregen.inl"   // the lamps through AMD's Ray Regeneration (-rayregen): RayRegenLampTests
+#endif
 int main(int argc, char** argv)
-{
-    std::string out = ".local\\lights_test"; bool timeOnly = false, pipOnly = false;   // -pipboy: check 23 alone (with RT_WARP=1 and a small -size it runs on the software adapter)
+{ setvbuf(stdout, nullptr, _IONBF, 0);
+    std::string out = ".local\\lights_test"; bool timeOnly = false, pipOnly = false, rayOnly = false;   // -pipboy: check 23 alone (with RT_WARP=1 and a small -size it runs on the software adapter)
     W = 2560; H = 1440;   // the default: 3840 x 2160 at DLSS quality (rt_test.cpp's own default is the full 3840 x 2160)
-    for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-pipboy")) pipOnly = true; else if (!strcmp(argv[i], "-size") && i + 2 < argc) { W = (UINT)atoi(argv[i + 1]); H = (UINT)atoi(argv[i + 2]); i += 2; }
+    for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "-time")) timeOnly = true; else if (!strcmp(argv[i], "-pipboy")) pipOnly = true; else if (!strcmp(argv[i], "-rayregen")) rayOnly = true; else if (!strcmp(argv[i], "-size") && i + 2 < argc) { W = (UINT)atoi(argv[i + 1]); H = (UINT)atoi(argv[i + 2]); i += 2; }
         else if (!strcmp(argv[i], "-target") && i + 2 < argc) { TW = (UINT)atoi(argv[i + 1]); TH = (UINT)atoi(argv[i + 2]); i += 2; } else out = argv[i]; }
     if (TW < W) TW = W; if (TH < H) TH = H;   RW = W; RH = H;   // (rt_test.cpp's helpers: here W x H is the rendered rectangle and the camera's picture, TW x TH the targets)
     CreateDirectoryA(".local", nullptr); CreateDirectoryA(out.c_str(), nullptr); out += "\\"; setvbuf(stdout, nullptr, _IONBF, 0);
     {
         ComPtr<IDXGIFactory6> factory; Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "DXGI factory"); ComPtr<IDXGIAdapter1> adapter, pick;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : L"NVIDIA")) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
+        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) { DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); if (wcsstr(d.Description, getenv("RT_WARP") ? L"Microsoft Basic Render" : TestAdapter())) { pick = adapter; printf("adapter: %ls\n", d.Description); break; } }
         if (!pick) { printf("FAILED: no adapter named NVIDIA\n"); return 2; }
-        Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device");
+        Check(D3D12CreateDevice(pick.Get(), D3D_FEATURE_LEVEL_12_1, IID_PPV_ARGS(&dev)), "device"); if (rayOnly) statewatch::Watch(dev.Get());
         D3D12_COMMAND_QUEUE_DESC q = {}; Check(dev->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)), "queue");
         Check(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&alloc)), "allocator");
-        Check(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc.Get(), nullptr, IID_PPV_ARGS(&list)), "list");
+        Check(dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc.Get(), nullptr, IID_PPV_ARGS(&list)), "list"); if (rayOnly) statewatch::Watch(list.Get());
         Check(dev->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "fence"); fenceEvent = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     }
     if (!passes.Init(dev.Get(), TW, TH, 16)) { printf("FAILED: passes.Init: %s\n", passes.Error()); return 2; }
@@ -558,6 +561,13 @@ int main(int argc, char** argv)
         Expect(ms[0] < limit && ms[1] < limit && ms[2] < limit, "the pass costs %.2f / %.2f / %.2f ms with 20 / 200 / 1,000 lamps (limit %.1f ms at this size)", ms[0], ms[1], ms[2], limit);
         Expect(ms[2] < ms[0] * 3, "50 times the lamps cost %.2f times the time (the cost follows lights a pixel, not lights)", ms[2] / ms[0]);
     };
+    if (rayOnly) {
+#ifdef F4RHI_RAYREGEN
+        return RayRegenLampTests(cam, out);
+#else
+        printf("FAILED: this lights_test.exe was built without Ray Regeneration (rhi\\rt\\test\\build_rayregen.ps1)\n"); return 2;
+#endif
+    }
     if (pipOnly) { PipboyCheck(cam, out); printf("\n%s (%d failed). Pictures in %s\n", failures ? "FAILED" : "ALL PASSED", failures, out.c_str()); return failures ? 1 : 0; }
     if (timeOnly) { timings(); printf("\n%s (%d failed)\n", failures ? "FAILED" : "ALL PASSED", failures); return failures ? 1 : 0; }
 

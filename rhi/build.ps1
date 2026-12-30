@@ -13,6 +13,12 @@ if (-not $vs) { throw 'Visual Studio C++ tools not found' }
 $out = Join-Path $here 'out'; New-Item -ItemType Directory -Force $out | Out-Null
 $vars = '"' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" >nul'
 
+# What the log's first line says beside the number in version.h: the commit, when this tree is a git clone and git is there.
+$commit = & { $ErrorActionPreference = 'SilentlyContinue'; if (-not (Get-Command git)) { return }; $root = Split-Path -Parent $here
+    $top = git -C $root rev-parse --show-toplevel 2>$null; if (-not $top -or [IO.Path]::GetFullPath($top) -ne [IO.Path]::GetFullPath($root)) { return }   # (a tree unpacked inside another repository)
+    $c = git -C $root rev-parse --short=8 HEAD 2>$null; if ($c) { "commit $c" + $(if (git -C $root status --porcelain --untracked-files=no -- rhi 2>$null) { ' with changes' }) } }
+Set-Content -Path (Join-Path $out 'build_id.h') -Value "#define F4RHI_COMMIT `"$commit`"" -Encoding ascii
+
 # shaders that need shader model 6 (ray queries) are compiled here with dxc into headers the DLL includes
 . (Join-Path $here '..\devtools\find_sdk.ps1')
 $dxc = Find-SdkTool 'dxc.exe'
@@ -38,14 +44,19 @@ if ($LASTEXITCODE) { throw "dxc failed ($LASTEXITCODE)" }
 # apply shader the DLL compiles at run time (so the game, the trace and rt\test all march and scatter with the same code)
 & $dxc.FullName -nologo -T ps_6_5 -E main -O3 -Vn kGodraysPs -Fh (Join-Path $out 'godrays_ps.h') (Join-Path $here 'shaders\godrays.hlsl') | Out-Null
 if ($LASTEXITCODE) { throw "dxc failed ($LASTEXITCODE)" }
+& $dxc.FullName -nologo -T cs_6_5 -E csmain -O3 -DGODRAYS_CS -Vn kGodraysCs -Fh (Join-Path $out 'godrays_cs.h') (Join-Path $here 'shaders\godrays.hlsl') | Out-Null
+if ($LASTEXITCODE) { throw "dxc failed ($LASTEXITCODE)" }
 [IO.File]::WriteAllText((Join-Path $out 'godrays_hlsli.h'), "static const char kGodraysHlsli[] = R`"f4rhi(`n" + [IO.File]::ReadAllText((Join-Path $here 'rt\rt_godrays.hlsli')) + ")f4rhi`";`n")
 
 # the ray tracing passes of rhi\rt (F4RHI_SOFTSHADOWS, F4RHI_GI): compute shaders, headers into rhi\out\rt (rt\rt_passes.cpp includes them)
 $rtOut = Join-Path $out 'rt'; New-Item -ItemType Directory -Force $rtOut | Out-Null
 . (Join-Path $here 'rt\one_query.ps1')
 foreach ($s in @(@('rt_prep.hlsl', 'main', 'kRtPrepCs', 'rt_prep_cs.h'), @('rt_shadow.hlsl', 'main', 'kRtShadowCs', 'rt_shadow_cs.h'), @('rt_gi.hlsl', 'trace', 'kRtGiTraceCs', 'rt_gi_trace_cs.h'),
-                     @('rt_gi.hlsl', 'upsample', 'kRtGiUpsampleCs', 'rt_gi_upsample_cs.h'), @('rt_gi.hlsl', 'downsample', 'kRtGiDownsampleCs', 'rt_gi_downsample_cs.h'), @('rt_denoise.hlsl', 'temporal', 'kRtTemporalCs', 'rt_temporal_cs.h'), @('rt_denoise.hlsl', 'atrous', 'kRtAtrousCs', 'rt_atrous_cs.h'),
+                     @('rt_gi.hlsl', 'upsample', 'kRtGiUpsampleCs', 'rt_gi_upsample_cs.h'), @('rt_gi.hlsl', 'downsample', 'kRtGiDownsampleCs', 'rt_gi_downsample_cs.h'), @('rt_denoise.hlsl', 'temporal', 'kRtTemporalCs', 'rt_temporal_cs.h'), @('rt_denoise.hlsl', 'spots_give', 'kRtSpotsGiveCs', 'rt_spots_give_cs.h'), @('rt_denoise.hlsl', 'spots_take', 'kRtSpotsTakeCs', 'rt_spots_take_cs.h'), @('rt_denoise.hlsl', 'atrous', 'kRtAtrousCs', 'rt_atrous_cs.h'), @('rt_denoise.hlsl', 'change', 'kRtChangeCs', 'rt_change_cs.h'), @('rt_denoise.hlsl', 'level_blocks', 'kRtLevelBlocksCs', 'rt_level_blocks_cs.h'), @('rt_denoise.hlsl', 'level', 'kRtLevelCs', 'rt_level_cs.h'),
                      @('rt_lights.hlsl', 'trace', 'kRtLightsTraceCs', 'rt_lights_trace_cs.h'), @('rt_lights.hlsl', 'accumulate', 'kRtLightsAccumulateCs', 'rt_lights_accumulate_cs.h'), @('rt_lights.hlsl', 'resolve', 'kRtLightsResolveCs', 'rt_lights_resolve_cs.h'), @('rt_lights.hlsl', 'down', 'kRtLightsDownCs', 'rt_lights_down_cs.h'), @('rt_lights.hlsl', 'census', 'kRtLightsCensusCs', 'rt_lights_census_cs.h'),
+                     @('rt_rayregen.hlsl', 'rayregen_geometry', 'kRtRayregenGeometryCs', 'rt_rayregen_geometry_cs.h'), @('rt_rayregen.hlsl', 'rayregen_signal', 'kRtRayregenSignalCs', 'rt_rayregen_signal_cs.h'),   # FSR Ray Regeneration (rt\rt_rayregen.cpp)
+                     @('rt_rayregen_suite.hlsl', 'rayregen_guides', 'kRtRrgGuidesCs', 'rt_rrg_guides_cs.h'), @('rt_rayregen_suite.hlsl', 'rayregen_albedos', 'kRtRrgAlbedosCs', 'rt_rrg_albedos_cs.h'), @('rt_rayregen_suite.hlsl', 'rayregen_sun_in', 'kRtRrgSunInCs', 'rt_rrg_sun_in_cs.h'), @('rt_rayregen_suite.hlsl', 'rayregen_sun_out', 'kRtRrgSunOutCs', 'rt_rrg_sun_out_cs.h'),
+                     @('rt_rayregen_suite.hlsl', 'rayregen_gi_in', 'kRtRrgGiInCs', 'rt_rrg_gi_in_cs.h'), @('rt_rayregen_suite.hlsl', 'rayregen_reflection_in', 'kRtRrgReflectionInCs', 'rt_rrg_reflection_in_cs.h'), @('rt_rayregen_suite.hlsl', 'rayregen_lights_in', 'kRtRrgLightsInCs', 'rt_rrg_lights_in_cs.h'), @('rt_rayregen_suite.hlsl', 'rayregen_lights_out', 'kRtRrgLightsOutCs', 'rt_rrg_lights_out_cs.h'),
                      @('rt_reflect.hlsl', 'trace', 'kRtReflTraceCs', 'rt_refl_trace_cs.h'), @('rt_reflect.hlsl', 'temporal', 'kRtReflTemporalCs', 'rt_refl_temporal_cs.h'),   # ray-traced reflections (F4RHI_RTREFLECT; rt\rt_reflect.cpp)
                      @('rt_reflect.hlsl', 'atrous', 'kRtReflAtrousCs', 'rt_refl_atrous_cs.h'), @('rt_reflect.hlsl', 'resolve', 'kRtReflResolveCs', 'rt_refl_resolve_cs.h'), @('rt_reflect.hlsl', 'water', 'kRtReflWaterCs', 'rt_refl_water_cs.h'),
                      @('rt_restir_gi.hlsl', 'rg_prep', 'kRtRestirPrepCs', 'rt_restir_prep_cs.h'), @('rt_restir_gi.hlsl', 'rg_sample', 'kRtRestirSampleCs', 'rt_restir_sample_cs.h'),   # ReSTIR GI (F4RHI_GI=restir; rt\rt_restir_gi.cpp)
@@ -78,6 +89,7 @@ $upOut = Join-Path $out 'upscale'; New-Item -ItemType Directory -Force $upOut | 
 if ($LASTEXITCODE) { throw "dxc failed on upscale\up_convert.hlsl ($LASTEXITCODE)" }
 $upInc = ' /I"' + $upOut + '"'
 if (Test-Path (Join-Path $Fsr 'upscalers\include\ffx_upscale.h')) { $upInc += ' /DF4UP_FSR /I"' + $Fsr + '"'; foreach ($n in 'loader', 'upscaler') { Copy-Item (Join-Path $Fsr "signedbin\amd_fidelityfx_${n}_dx12.dll") $out -Force } } else { Write-Host "FidelityFX SDK not found at $Fsr`: no FSR in this build" }
+if (Test-Path (Join-Path $Fsr 'denoisers\include\ffx_denoiser.h')) { $upInc += ' /DF4RHI_RAYREGEN'; Copy-Item (Join-Path $Fsr 'signedbin\amd_fidelityfx_denoiser_dx12.dll') $out -Force } else { Write-Host "no denoisers\include\ffx_denoiser.h under $Fsr`: no Ray Regeneration in this build" }   # F4RHI_RAYREGEN
 if (Test-Path (Join-Path $Xess 'inc\xess\xess_d3d12.h')) { $upInc += ' /DF4UP_XESS /I"' + $Xess + '\inc"'; Copy-Item (Join-Path $Xess 'bin\libxess.dll') $out -Force } else { Write-Host "XeSS SDK not found at $Xess`: no XeSS in this build" }
 
 # feedback occlusion culling (F4RHI_CULL; rhi\cull, docs/port/native_culling.md): compute shaders, headers into rhi\out\cull (cull\f4cull_core.cpp includes them)
@@ -99,7 +111,7 @@ if (-not $NoGgxTable -or -not (Test-Path (Join-Path $ggxTable 'ggx_table.h'))) {
 # NvAPI (F4RHI_REFLEX, fg\f4reflex.cpp): header and import library from the SDK folder (R620, MIT licence), never copied into the repository.
 # Without the folder the DLL builds all the same and F4RHI_REFLEX logs that this build has no NvAPI.
 $nv = Test-Path (Join-Path $Nvapi 'nvapi.h'); $nvInc = if ($nv) { ' /DF4REFLEX_NVAPI /I"' + $Nvapi + '"' } else { '' }; $nvLib = if ($nv) { ' "' + $Nvapi + '\amd64\nvapi64.lib"' } else { Write-Host "NvAPI not found at $Nvapi`: F4RHI_REFLEX will report it unavailable"; '' }
-$dll = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /bigobj /W4 /LD' + $nvInc + $nrdInc + $rrDef + $upInc + ' /I"' + $Dlss + '\include" /I"' + $ggxTable + '" /I"' + $rtOut + '" /I"' + $cullOut + '" /I"' + $dlssOut + '" "' + $here + '\f4rhi.cpp" "' + $here + '\dlss\f4rr.cpp" "' + $here + '\upscale\f4up.cpp" "' + $here + '\native\n11.cpp" "' + $here + '\lighting\ggx_hook.cpp" "' + $here + '\rt\rt_passes.cpp" "' + $here + '\rt\rt_nrd.cpp" "' + $here + '\rt\rt_reflect.cpp" "' + $here + '\rt\rt_restir_gi.cpp" "' + $here + '\rt\rt_cache.cpp" "' + $here + '\fg\f4fg.cpp" "' + $here + '\fg\f4reflex.cpp" "' + $here + '\cull\f4cull_core.cpp" /Fo"' + $out + '\\" /Fe"' + $out +
+$dll = $vars + ' && cl /nologo /std:c++17 /O2 /MT /EHsc /bigobj /W4 /LD' + $nvInc + $nrdInc + $rrDef + $upInc + ' /I"' + $Dlss + '\include" /I"' + $ggxTable + '" /I"' + $rtOut + '" /I"' + $cullOut + '" /I"' + $dlssOut + '" "' + $here + '\f4rhi.cpp" "' + $here + '\dlss\f4rr.cpp" "' + $here + '\upscale\f4up.cpp" "' + $here + '\native\n11.cpp" "' + $here + '\lighting\ggx_hook.cpp" "' + $here + '\rt\rt_passes.cpp" "' + $here + '\rt\rt_nrd.cpp" "' + $here + '\rt\rt_reflect.cpp" "' + $here + '\rt\rt_rayregen.cpp" "' + $here + '\rt\rt_restir_gi.cpp" "' + $here + '\rt\rt_cache.cpp" "' + $here + '\fg\f4fg.cpp" "' + $here + '\fg\f4reflex.cpp" "' + $here + '\cull\f4cull_core.cpp" /Fo"' + $out + '\\" /Fe"' + $out +
        '\f4rhi.dll" /link /MAP:"' + $out + '\f4rhi.map" /DEBUG:NONE d3d11.lib d3d12.lib dxgi.lib user32.lib advapi32.lib d3dcompiler.lib "' + $Dlss + '\lib\Windows_x86_64\x64\nvsdk_ngx_s.lib"' + $nvLib + $nrdLink
 cmd /c $dll
 if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE)" }

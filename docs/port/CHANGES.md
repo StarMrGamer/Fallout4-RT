@@ -113,6 +113,7 @@ cascades out altogether, and drawing fewer pixels.
 | HDR highlights kept through Ray Reconstruction | in the play configuration ([3.10](#310-dlss-ray-reconstruction-hdr-reflex)) | `F4RHI_DLSS_RR_HEADROOM=1` |
 | Traced sun shafts, packed and strided | in the play configuration | `F4RHI_GODRAYS=1` and four more |
 | FSR and XeSS in DLSS' place | built (each needs its SDK at build time and its file to run), chosen in the menu; tried on an NVIDIA card only ([3.10](#310-dlss-ray-reconstruction-hdr-reflex)) | `F4RHI_UPSCALER=fsr`, `xess` |
+| AMD's Ray Regeneration in place of our own filters | built, off by default, a row in the options window; tried by a player on a Radeon RX 9070 XT, by us only against a stand-in for AMD's library ([3.10](#310-dlss-ray-reconstruction-hdr-reflex)) | `F4RHI_RAYREGEN=nolamps`, `1` |
 | Ground fog with sunbeams; colour rows; bounced-light strength | in the play configuration | `F4RHI_AIR=0.25`, `_FOG_STYLE`, `_DLSS_RR_HUE`, `_GI_COLOUR`, `_GI_SUNSCALE`, `_HDR_COLOUR`, `_FAR_COLOUR` |
 | Scene walk, registrations and poses off the main thread | in the play configuration | `F4RHI_SCENEEARLY`, `_SCENEDEFER`, `_FEEDLATE` (1 unless set to 0) |
 | Frame counter | off by default; since 1.3 a row in the options window ([3.15](#315-comparison-films-a-recorded-walk-and-a-frame-counter)) | `F4RHI_COUNTER` |
@@ -151,6 +152,7 @@ Version 1.0 is of 2026-12-26, version 1.2 of 2026-12-28; a 1.1 was not published
 | Read-backs of meshes end after 1 ms a frame; their staging buffers are used again | `F4RHI_READMS` | 3.12, same place |
 | A ceiling for all video memory: the card's, never above 16 GB | `F4RHI_VRAM_MB` | 3.12, same place |
 | FSR and XeSS beside DLSS | `F4RHI_UPSCALER` | [3.10](#310-dlss-ray-reconstruction-hdr-reflex); `upscalers.md` |
+| AMD's Ray Regeneration for the traced light | `F4RHI_RAYREGEN` | [3.10](#310-dlss-ray-reconstruction-hdr-reflex); `fsr_rayregen.md` |
 | 32 jitter phases with Ray Reconstruction below full size (18 at quality before) | `F4RHI_DLSSPHASES` | 3.10 |
 | Yellow no longer turns orange, red no longer goes deep | `F4RHI_DLSS_RR_HUE`, `F4RHI_GI_COLOUR`, `F4RHI_HDR_COLOUR`, `F4RHI_FAR_COLOUR` | [3.2](#32-shaders-from-fxc-bytecode-to-dxc), "Colours that shifted" |
 | Walls of a single sheet keep the sun off their backs | `F4RHI_BACKSUN` | same place |
@@ -181,6 +183,27 @@ One game function was changed for it (`Main::Swap`, [2.4](#24-game-functions-cha
 | The build scripts find the Windows SDK on any drive | `F4_WINDOWS_SDK` (environment, optional) | `devtools/find_sdk.ps1`, `devtools/shaders/sdk.py` |
 
 No game function was changed for it: the executable of 1.2 is the executable of 1.3.
+
+### 1.6 What version 1.4 added
+
+`docs\release\RELEASE_NOTES_1.4.md` is the short form.
+
+| Change | Switch | Where |
+|---|---|---|
+| AMD's Ray Regeneration for the traced light: a first form was in 1.2, untested. Now tried by a player on an RX 9070 XT: metal, tangles and outlines against the sky keep our own filter, the brightness is ours, one setting with three choices, offered only where it runs; off by default | `F4RHI_RAYREGEN`, `_LEVEL`, `_METAL`, `_SIGNALS` | [3.10](#310-dlss-ray-reconstruction-hdr-reflex); `fsr_rayregen.md` |
+| No rays into a scene that has not been built: the sun shafts no longer stop an AMD card while a save loads | none | [3.8](#38-god-rays) |
+| Our own filters: no light lost on open ground and under trees, tangles filtered too, a ray for every pixel of metal without Ray Reconstruction, white spots shared out among their neighbours | `F4RHI_GI_SPOTS` | [3.5](#35-indirect-light-gi), [3.7](#37-reflections) |
+| The top level of the ray scene is built for fast tracing | `F4RHI_TLASTRACE` | [3.3](#33-the-ray-tracing-scene) |
+| Seven animation bugs of the original game repaired | `F4RHI_STUCKFIX`, `_WALKFIX`, `_RELOADFIX`, `_SPRINTCAM`, `_TPOSEFIX`, `_LANDFIX`, `_TWICEFIX` | [3.13](#313-in-game-display-options) |
+| Less waiting on the processor: Alt+Tab and controllers, objects looked up by number, moving objects in the shadow tiles (by StarMrGamer, pull request 7) | `F4RHI_INPUTPOLL`, `F4RHI_IDLOOKUP`, `F4RHI_SHADOWOVERLAP` | [3.12](#312-performance-hitches-and-loading) |
+| A frame's constants are changed in ordinary memory and copied over once (by StarMrGamer, pull request 10) | none | 3.12 |
+| Build and tests on Linux (by StarMrGamer, pull request 8; not run by us) | none | `devtools/linux/README.md` |
+| The choice "On" of Reflections (every glossy surface) is gone: it is noisy, and metal takes its place | none | [3.7](#37-reflections) |
+| The options window shows only what the card can use | `F4RHI_UPSCALER_TEST` (tests) | 3.13; `rhi/options/cards.h` |
+| A version number in the log's first line and in the options window | none | `rhi/version.h` |
+
+Pull request 7 is in the game's own files (`src`, `include`, `build`), so it needs a new executable. Everything else is in the module and works with the
+executable of 1.2.
 
 ---
 
@@ -1008,15 +1031,15 @@ The first version failed its first run in the game; the version in this tree is 
 
 ### 3.7 Reflections
 
-**State: the metal profile (`F4RHI_RTREFLECT=metal`) is the one to use; off by default, a choice of the row "Reflections" (Off / On / Lite /
+**State: the metal profile (`F4RHI_RTREFLECT=metal`) is the one to use; off by default, a choice of the row "Reflections" (Off / Lite /
 Metal).** The rest of this section is the way there. The lite profile was built, adopted into
 the play configuration and then taken out again because of a speck pattern on dark metal (see "Shelved" below). All
 of it stays in the code. The full profile and water are **built, switched off**. Check **R12**; document `rt_reflections.md` (last section).
 
-#### The metal profile (`F4RHI_RTREFLECT=metal`, needs `F4RHI_METAL=1` and Ray Reconstruction)
+#### The metal profile (`F4RHI_RTREFLECT=metal`, needs `F4RHI_METAL=1`)
 
 - **What:** surfaces whose material is metal, as whole parts, get reflection rays, one for every pixel. The raw rays go to Ray Reconstruction
-  with the distance each went; the pass has no filter or history of its own.
+  with the distance each went; the pass has no filter or history of its own. Without Ray Reconstruction (since 1.4) the pass's own filter cleans them.
 - **Why it works where lite did not:** lite handed over one filtered ray for 16 pixels. Ray Reconstruction keeps spots of that size as detail,
   which was the blinking pattern on dark metal.
 - **How many rays** (`F4RHI_RTREFLECT_RAYS` = 4 / 2 / 1, live, menu row "Metal reflection rays"): one pixel in 4, in 2, or every one (default since 28 Dec 2026: fewer left fine dark grain on bright metal), which is steadiest
@@ -1024,15 +1047,15 @@ of it stays in the code. The full profile and water are **built, switched off**.
 - **In the game (2026-12-28, 3840 x 2160, HDR, every play feature on, DLSS balanced):** every pixel +1.06 ms in the Mass Fusion lobby, +0.89 ms in ArcJet, +0.27 ms at the
   Red Rocket station; 1 in 2 +0.74 ms, 1 in 4 +0.55 ms (lobby). Flicker standing 0.004 % against 0.192 % with lite's arrangement. `rt_reflections.md` section 9.
 
-#### The full profile (`F4RHI_RTREFLECT=1`; built, switched off)
+#### The full profile (`F4RHI_RTREFLECT=1`; built, not offered since 1.4: the value counts as `metal`)
 
 - **What:** `rhi/rt/rt_reflect.hlsl`. For pixels with gloss of 0.3 or more: one GGX-distributed ray per 2 x 2
   pixels. A hit the camera can see takes last frame's lit picture; any other hit is lit by the pass; a miss takes
   the sky. Temporal history, a-trous filtering sized by the lobe, bilateral upsampling. The result is added to the
   specular light target and the game's cube-map term is faded by the share taken over.
 - **Offline (3840 x 2160 targets, DLSS quality):** 0.23 to 0.65 ms.
-- **Why not used:** it was never run in the game, it changes surfaces the game leaves matt, and it hands Ray
-  Reconstruction half-resolution rays.
+- **Why not used:** it was never tuned in the game, it changes surfaces the game leaves matt, and it hands Ray
+  Reconstruction half-resolution rays, so it is noisy. 1.3 offered it as "On".
 
 #### The lite profile
 
@@ -1144,6 +1167,11 @@ of it stays in the code. The full profile and water are **built, switched off**.
   hard shaft edge crossing haze.
 - **Rejected:** `F4RHI_GODRAYS_OPAQUE=1` (cut-outs stop shaft rays like solids): saves 0.03 ms and darkens the air
   behind grass and bare tree crowns.
+- **A scene that is not there yet (1.4):** in the first frames after loading the ray scene has no structure. The shafts traced all the same, into an empty
+  address, and a Radeon RX 9070 XT stopped responding (device removed, 0x887a0006). An NVIDIA card gives back a miss. No pass traces before the scene has been
+  built once. Two players with that card confirm it.
+- **A compute shader on cards that are not NVIDIA's (1.4, `F4RHI_GODRAYS_CS`):** the shafts were the only rays traced from a pixel shader. The same code now runs as a
+  compute shader there, as in our other passes; the picture is the same. NVIDIA cards keep the pixel shader.
 
 #### Ground fog (`F4RHI_AIR`)
 
@@ -1231,6 +1259,21 @@ DLSS before post-processing, motion-vector corrections and frame generation are 
   FSR 3.1.6, 6.38 to 6.53 with XeSS 2.0.2; the last two at the test display's frame limit.
 - **Not tried by us:** any AMD or Intel card, and so FSR's machine-learning model. StarMrGamer runs version 1.2 with FSR 4 on a Radeon RX 7800 XT
   under Linux (pull request 4). Document `upscalers.md`.
+
+#### AMD's Ray Regeneration (`F4RHI_RAYREGEN=nolamps`, `1`; off)
+
+- **What:** AMD's network cleans the traced light in place of this project's own filters: sun shadows, bounced light, reflections, and the lamps'
+  light and highlights (`nolamps`: without the last). It gets raw rays, one a pixel, and gives back light for the game's own composite; the
+  upscaler runs afterwards. The reflections came from StarMrGamer (pull request 9), the rest is built on them (`rhi/rt/rt_rayregen*`).
+- **Needs** a Radeon RX 9000 and AMD's denoiser file beside the game. Without them, or under Ray Reconstruction, our own filters stay on.
+- **Metal, tangles and outlines** keep our own filter: AMD's left blotches on metal, grain in grass, and dark edges with crawling bright dots where something thin
+  stands in front of the sky. The bounced light's brightness is taken from our own filter as well (`F4RHI_RAYREGEN_LEVEL`), because AMD's wandered and
+  the ground pulsed.
+- **The sky** is handed over as lying behind everything (its depth was 0, in front of everything), with the light of the pixel beside it.
+- **Cost** on a player's RX 9070 XT: 6.5 ms a frame for all our passes without the lamps against 6.3 ms with our own filters at 2560 x 1440 with FSR
+  Quality; at 3840 x 2160 about 5 ms more a frame, reason unknown. By AMD's figures about 2 ms without the lamps and 8 ms with them at 2560 x 1440 rendered.
+- **Checked** against a stand-in for AMD's library that tests every input pixel by the rules of its guide, and by one player in six test builds. **Not seen by
+  us:** AMD's own network, which does not start on an NVIDIA card. The outlines have not been seen on a Radeon since their repair. Document `fsr_rayregen.md`.
 
 #### Ray Reconstruction (`F4RHI_DLSS_RR=1`)
 
@@ -1438,6 +1481,17 @@ Notes:
   What remains on the walk is the game's own work (the main thread waiting in
   `BSBatchRenderer::RegisterPassGeometryGroup`).
 
+#### Less waiting on the processor (1.4)
+
+Two changes by StarMrGamer, measured in turns within one launch (downtown Boston, Ryzen 7 9800X3D, RTX 5090, 3840 x 2160 with FSR Performance and our own filters):
+
+- **Pull request 7, in the game's own files.** The game asked for Alt+Tab and looked for new controllers in every frame; now 20 times a second for
+  Alt+Tab and once a second for controllers (`F4RHI_INPUTPOLL=1`: every frame, as before; under Proton this alone was 0.29 ms, by StarMrGamer's figures). The lists of visible objects hold numbers, and each number is looked up in a table far apart in memory; the
+  next entries are now fetched ahead (`include/f4rhi_ids.h`, `F4RHI_IDLOOKUP=0`: not). Moving objects are tested while the shadow tiles are still being searched
+  (`F4RHI_SHADOWOVERLAP=0`: afterwards). 0.1 to 0.25 ms a frame less.
+- **Pull request 10, in the module.** A few of the game's constants are changed on their way to the shaders. That was done in upload memory, which the processor
+  reads slowly. The game now fills ordinary memory, the change is made there, and the result is copied over once. About 0.3 ms a frame less, faster in 13 of 14 pairs.
+
 #### Pipelines
 
 - **On-disk cache** (in the play configuration by default): described in 3.1. A pipeline first seen at a draw costs
@@ -1588,6 +1642,45 @@ of our own, which has been run in the game in one short session; the game's list
   the others: the world in first person (the game's `fDefault1stPersonFOV`), the hands and weapon (kept by the game in the save), and
   third person (`fDefaultWorldFOV`). Not moved, they show and leave alone the game's own numbers. Once moved, the value in `f4rhi.ini`
   wins over the game's ini files, which are not written.
+- **First-person camera at a sprint** (`F4RHI_SPRINTCAM`, on; no menu row; `rhi/camera/bumps.inl`): the known stutter of a fast sprint over
+  uneven ground. `FirstPersonState::Update` 0x141243220 smooths the camera over bumps only up to 500 units a second
+  (`fMaxMovementVelocityToDampen` 0x1438046cc, a plain number without an ini setting). A faster camera loses the smoothing; one that is
+  close to 500 gets and loses it again and again. The module lifts the limit and gives the game's 500 back while the player falls faster
+  than 600, so that the camera does not trail behind a long fall. Written in memory only; the executable needs no change.
+  Measured in the game (Boston, the same stretch each time, 3.3 seconds, the limit as it was / lifted; "shake" is the change of the camera's upward speed from
+  one frame to the next, "slide" how far the camera strays from the player): an ordinary sprint is right at the limit, 465 units a second on average with
+  peaks above 500. It crossed the limit 114 times in 3.3 seconds: shake 33.6 / 20.1, slide 30.1 / 9.5 units. With a speed of 120 %: shake 62.7 / 19.1, slide
+  31.4 / 11.9. So everybody has it at every sprint over uneven ground. No cost in frame time.
+- **Animation faults of the original game** (`rhi/gamefix/`; all on, no menu rows; each has its own switch). Everything is done in memory by
+  `f4rhi.dll`, the executable needs no change; where the code or a number in the game is not the one expected, that repair stays off and the log says so.
+  Together they take 0.001 ms a frame on the game's thread. Measured in the game at 120 to 157 frames a second, switch off / on:
+  - **Walking on the spot at a terminal or a power armor frame** (`F4RHI_STUCKFIX`, `stuck.inl`). The game notices that a walk is held up once
+    1 second of it has gone by, but keeps only the last 60 frames (`MovementErrorTracker::Reset` 0x14256a760). Above 60 frames a second those are
+    less than a second, so it never notices. The number of frames kept now follows the frame rate (`fTotalTimePadding:Pathfinding`; the player's own
+    value is kept when it is larger). A terminal in Vault 111 with a barrier in the way: stuck until the test ended / held up for
+    1.5 s, then at the terminal. A walk that is already stuck when the switch is turned on stays so; the next one is right.
+  - **The walk that stays sideways or diagonal** (`F4RHI_WALKFIX`, `walk.inl`). With a weapon drawn the direction of the steps is blended by
+    `BSCyclicBlendTransitionGenerator` (update 0x141f63e60). One event holds the direction, another lets it go. Let go of the aim, stop
+    and set off again within a quarter of a second, and only the first one comes: the character keeps the old direction, and since the steps come out of the
+    animation he really goes there. A held direction is now let go after 0.25 s. "Forward" after a step to the right: 65 to 80 degrees beside
+    it for as long as forward was held (1.4 s) / forward after 0.5 s.
+  - **The reload that starts again and again in third person** (`F4RHI_RELOADFIX`, `reload.inl`). All states of a reload share one node of
+    the animation graph. Most changes of state go on with it, a few start it anew: setting off and stopping while sneaking, into and out of a sprint. Whoever goes
+    in short steps while crouched never gets done. These changes now go on with the reload too. Combat rifle, crouched, a step every 0.55 s:
+    not done after 7.7 s / done after 2.9 s, as standing. In random movement, the same keys both times: two reloads of 6.8 and 4.7 s / 2.9 s each. Fifteen guns reloaded while walking upright do not have the fault.
+  - **The T-pose** (`F4RHI_TPOSEFIX`, `tpose.inl`). A clip that is started before its file has been read gets the skeleton's pose of rest instead
+    (`hkbClipGenerator::activate` 0x1418aa790) and keeps it for as long as it plays, also when the file has long arrived. Such a character also walks on the spot. Playing
+    clips with that stand-in now ask again every 6 frames and are started anew once their animation is there. Tested by holding the
+    files back for a second: arms out and no step until the key was let go / walking 0.25 s after the files came. Not seen on its own in our
+    runs (a fast drive), so whether every T-pose players report is this one is open.
+  - **The fall that does not end** (`F4RHI_LANDFIX`, `landed.inl`). The landing is sent to the animations once, and nothing checks whether they took it
+    (`Actor::ProcessEvent` 0x140dbe7b0). Whoever has fallen and stands on the ground for 1.2 s with animations still in the air gets it again, three times at
+    most. Tested by swallowing one landing: falling until the next jump / landed after 1.3 s. By itself it did not happen to the player in
+    180 landings (falls, jumps, places changed in mid-air); two ghouls that had just appeared were late once.
+  - **Two kinds of grenade at once** (`F4RHI_TWICEFIX`, `twice.inl`). When the body is loaded, every weapon marked as worn is put in the list of
+    what is in hand without a look at whether its place is taken (`InitWornWeaponSlot` 0x14041f340), so two kinds can share the grenade slot. After a second both
+    are taken off and one is put on again. The doubled slot was made and repaired in nine runs; the slow, stuttering steps players connect with it
+    **did not show** in any of them (two guns and a knife, first and third person, running and sprinting: the same speed within 3 %).
 - **Not offered in menus** (still valid in the file and the environment): the first-person body shadow; the ReSTIR
   value of indirect light (the row is Off / On).
 - **Rejected:** a separate "Ray Tracing" tab would mean editing the game's menu file, which is game data and cannot
@@ -1778,6 +1871,9 @@ are missing from it.
 | `F4RHI_DLSS` | 0 / 1 / `dlaa` / `quality` / `balanced` / `performance` | off | `balanced` (ini) | restart | DLSS in place of the game's anti-aliasing, and the render size |
 | `F4RHI_UPSCALER` | `dlss` / `fsr` / `xess` | `dlss` | — | restart | Whose upscaler runs in the mode `F4RHI_DLSS` names (`upscalers.md`) |
 | `F4RHI_UPSCALER_SHARPEN`, `F4RHI_UPSCALER_CHECK` | 0 to 1; 1 | 0; 0 | — | — | FSR's own sharpening pass; the maker's checks of its inputs, in the log |
+| `F4RHI_RAYREGEN` | 0 / `nolamps` / 1 | 0 | — | live | AMD's Ray Regeneration cleans the traced light, without or with the lamps (`fsr_rayregen.md`) |
+| `F4RHI_RAYREGEN_LEVEL`, `F4RHI_RAYREGEN_METAL` | 0 / 1 | 1, 1 | — | live | 0: the bounced light's brightness as AMD's library gives it; metal's bounced light from it too |
+| `F4RHI_RAYREGEN_SIGNALS`, `F4RHI_RAYREGEN_STABILITY`, `F4RHI_RAYREGEN_VALIDATE` | `sun`, `gi`, `reflections`, `lamps`; 0 to 1; 1 | unset; 0 with reflections, else 1; 0 | — | the first live | only these signals; AMD's stability bias; AMD's checks of every call, in the log |
 | `F4RHI_UPSCALER_TEST` | nodlss, intel | unset | — | — | as if DLSS could not run (and the card were Intel's), to try the fallback on an NVIDIA card |
 | `F4RHI_DLSS_PRESET` | letter / `latest` | NGX's default | — | — | DLSS model preset |
 | `F4RHI_DLSSFLAGS`, `F4RHI_DLSSJITTER`, `F4RHI_DLSSPHASES`, `F4RHI_DLSSMIPBIAS` | bits, sign, N, float | 16, 1.0, by ratio, by ratio | — | — | Create flags, jitter sign, sequence length, mip bias |
@@ -1791,6 +1887,7 @@ are missing from it.
 | `F4RHI_HDR_COLOUR` | 0 to 100 | 100 | — | live | HDR highlights keep the hue and saturation of the SDR picture |
 | `F4RHI_GI_SUNSCALE` | 0 to 4 | 1 | 2.3 | live | Strength of bounced sunlight. Above 1 the even sky light outdoors goes down to 0.9 unless `F4RHI_GI_AMBSCALE` is set |
 | `F4RHI_GI_COLOUR` | 0 to 100 | 50 | 55 | live | Bounced light: 100 its own colour, 0 the hue of the game's ambient |
+| `F4RHI_GI_SPOTS` | 0 or more | 1 | — | live | A bounced ray far brighter than those around it shares its light out among them before our own filter; 0: not. Not under Ray Reconstruction |
 | `F4RHI_FAR_COLOUR` | 0.5 to 1.5 | 1.25 | — | live | Saturation of distant sunlit surfaces |
 | `F4RHI_DLSS_RR_FIREFLY`, `F4RHI_DLSS_RR_KNEE` | k; 0..1 | 0 (off); unset (the old curve) | — | — | Limit on single bright pixels of the model's input (darkens; rejected); gentler round-trip curve (not measured) |
 | `F4RHI_DLSS_RR_DUMP` | 1 | 0 | — | — | Diagnostic: writes the model's inputs and output of one frame at each named shot |
@@ -1827,6 +1924,7 @@ are missing from it.
 | `F4RHI_MOVEDTOL` | 0..100 | byte compare | — | — | Tolerance before an instance counts as moved |
 | `F4RHI_BLASPOOL` | 1 | 0 | 1 (launcher) | — | Bottom-level structures pooled in shared buffers |
 | `F4RHI_BLASRATE` | N | 512 | 64 (launcher) | — | Most new bottom-level structures a frame |
+| `F4RHI_TLASTRACE` | 0 / 1 | 1 | — | live | The top level of the ray scene is built for fast tracing (`PREFER_FAST_TRACE`); 0: for a fast build, as before |
 | `F4RHI_READBATCH` | 1 | 0 | 1 (launcher) | — | Mesh read-backs batched: one GPU wait a frame |
 | `F4RHI_CUTOUTS`, `F4RHI_PERSIST`, `F4RHI_BUFFERHOLD`, `F4RHI_TILEDHOLD`, `F4RHI_LIFEGUARD` | 0 | all on | — | — | Cut-outs, instance persistence, buffer references, the tiled-lighting hold, the lifetime lock |
 | `F4RHI_CUTOUT_VALPHA`, `F4RHI_POSEFRESH` | 0 | on | — | — | Vertex alpha in the rays' cut-out test; one pose per game frame |
@@ -1856,6 +1954,7 @@ are missing from it.
 | `F4RHI_GODRAYS_SCALE` | 0 or more | 1 | 20 (ini) | live | Shaft intensity |
 | `F4RHI_GODRAYS_PACK`, `_WARM`, `_DARK` | 0 / 1 | 0, 0, 0 | 1, 1, 1 (launcher) | — | Packed trace; pipelines on own threads; dark frames skipped |
 | `F4RHI_GODRAYS_STRIDE` | 4 | 2 | 4 (launcher) | — | One pixel in 16 traced |
+| `F4RHI_GODRAYS_CS` | 0 / 1 | by the card: 1 on all but NVIDIA's | — | — | The shafts are traced by a compute shader; the same picture |
 | `F4RHI_GODRAYS_OPAQUE`, `_OLD` | 1 | 0, 0 | — | — | Cut-outs stop shafts; the three above forced off |
 | `F4RHI_GODRAYS_STEPS`, `_DIST`, `_UNIT` | numbers | 4 (8 without `F4RHI_GODRAYS_KEEP`), 12000, 0.01428 | — | — | Shaft march tuning |
 | `F4RHI_AIR` | 0 to 3 | 0 | 0.25 | live | Ground fog and the sun's beams in it, carried by the shaft rays |
@@ -1979,6 +2078,13 @@ Defaults are given as full profile / lite profile where they differ.
 | `F4RHI_HITCH_WHOLE` | 1 | 0 | — | — | The main thread's samples are kept for whole frames, sorted into long, loading and ordinary ones: which functions the time goes to |
 | `F4RHI_PROFILE_RAW` | 1 | 0 | — | — | The main thread's samples go to `f4rhi_prof.bin` for `devtools\prof_raw.py` |
 | `F4RHI_TEX_THREADS` | 0 to 12 | 0 | 4 | — | Streamed textures unpacked on helper threads |
+| `F4RHI_SPRINTCAM` | 0, 1 | 0 | 1 | live | The first-person camera is smoothed above 500 units a second too (3.13) |
+| `F4RHI_STUCKFIX` | 0, 1 | 0 | 1 | live | A walk to a terminal, a power armor frame or a chair that is held up is noticed above 60 frames a second too (3.13) |
+| `F4RHI_WALKFIX` | 0, 1 | 0 | 1 | live | A held walking direction is let go after a quarter of a second (3.13) |
+| `F4RHI_RELOADFIX` | 0, 1 | 0 | 1 | live | A reload in third person goes on when the character sets off, stops or sprints (3.13) |
+| `F4RHI_TPOSEFIX` | 0, 1 | 0 | 1 | live | Clips whose animation arrives late are started again (3.13) |
+| `F4RHI_LANDFIX` | 0, 1 | 0 | 1 | live | A landing the animations have missed is sent again (3.13) |
+| `F4RHI_TWICEFIX` | 0, 1 | 0 | 1 | live | Two kinds of grenade in the grenade slot: one of them stays (3.13) |
 | `F4RHI_TEX_RANGE`, `_TEX_STATS` | 1 to 40; 0/1 | 1; 0 | — | — | Distance at which textures lose size; counts in the log |
 | `F4RHI_UMBRA_NOSHADOW` | 1 | 0 | 1 (launcher) | — | Visibility query skips the shadow view |
 | `F4RHI_UMBRA_JOBS` | 5..8 | 0 (the game's 4 tiles) | 6 (launcher) | — | Visibility query in more tiles |
@@ -2116,7 +2222,7 @@ None of the following is bundled, and none may be committed. Build scripts take 
 | Visual Studio 2022 with a current Windows SDK (includes dxc and fxc) | Building `f4rhi.dll` and the shader tools | Yes | **T7** |
 | Python 3.10 or newer, 7-Zip | The executable builder and `devtools/` | Yes | **T1** |
 | **NVIDIA DLSS SDK** (headers, `nvngx_dlss.dll`, `nvngx_dlssd.dll` for Ray Reconstruction, `nvngx_dlssg.dll` for frame generation) | DLSS, Ray Reconstruction, frame generation | For those features; `rhi/build.ps1 -NoRr` builds without Ray Reconstruction | Under NVIDIA's RTX SDKs licence. The runtime DLLs go beside the executable. Redistribution has conditions (**F9**) |
-| **AMD FidelityFX SDK** 2.4.0 (headers; `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` to run) | `F4RHI_UPSCALER=fsr` | Optional: without the folder the build says at run time that it has no FSR | AMD's licence: the signed DLLs may be passed on unchanged with its notice |
+| **AMD FidelityFX SDK** 2.4.0 (headers, for Ray Regeneration those of its folder `denoisers`; `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` and `amd_fidelityfx_denoiser_dx12.dll` to run) | `F4RHI_UPSCALER=fsr`, `F4RHI_RAYREGEN` | Optional: without the folder the build says at run time that it has no FSR | AMD's licence: the signed DLLs may be passed on unchanged with its notice |
 | **Intel XeSS SDK** 3.0.2 (headers; `libxess.dll` to run) | `F4RHI_UPSCALER=xess` | Optional, the same | Intel Simplified Software License: may be passed on unchanged with its notice |
 | **NvAPI** | Reflex | Optional: stubs are built when it is absent | MIT licence |
 | **Direct3D 12 Agility SDK** | A newer Direct3D 12 runtime beside the executable | See note | `devtools/add_d3d12_exports.py` adds the two exports (`D3D12SDKVersion`, `D3D12SDKPath`) by which Windows loads the runtime from `.\D3D12\` beside the executable. The script writes SDK version 616 unless another is given. It is a development aid only (the Direct3D 12 debug layer on a machine without one): the renderer uses nothing newer than DXR 1.1, which Windows' own Direct3D 12 has, and the exports and the folder are **not needed to play**. A release executable should not be given the exports; without them, or without the folder, Windows' own runtime is used |
@@ -2135,7 +2241,7 @@ Already part of the game, not of this project, and still running through the lay
 | `Fallout4.exe` | Built from this source by the builder (`devtools/build_custom.ps1`, which ends with `devtools/add_dpi_manifest.py`: the original executable does not say that it handles display scaling, so in a folder without a HIGHDPIAWARE registry flag Windows at 150 % made a 5760 x 3240 window on a 3840 x 2160 screen) |
 | `f4rhi.dll` | `rhi/build.ps1` |
 | `nvngx_dlss.dll`, `nvngx_dlssd.dll` (and `nvngx_dlssg.dll` for frame generation) | The DLSS SDK |
-| `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll`; `libxess.dll` | The FidelityFX SDK; the XeSS SDK (each optional) |
+| `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll`, for Ray Regeneration `amd_fidelityfx_denoiser_dx12.dll`; `libxess.dll` | The FidelityFX SDK; the XeSS SDK (each optional) |
 | `f4rhi_shaders.bin` | Generated from the builder's own game files by `devtools/shaders/` (needed for `F4RHI_DXIL=1`) |
 | `f4rhi_grass.bin` | Recorded from the builder's own game by `devtools/build_grass.ps1` (3.8); optional, only for "Grass distance"; never pass it on |
 | `f4rhi.ini` | Written by the options menu; optional |

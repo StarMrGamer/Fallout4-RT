@@ -284,7 +284,7 @@ float4 main(float4 svPosition : SV_Position
     float4 albedo = tAlbedo.SampleLevel(s0, uv, 0);
     MetalPixel metal = MetalOf(albedo, material.y, tuning[1]);
     albedo.xyz *= MetalKept(metal, tuning[1]);
-    if (MetalMark(albedo.w) >= 0.0) albedo.w = 0.0;      // the mark has done its work: metal has no light from behind
+    if (MetalMarked(albedo.w)) albedo.w = 0.0;      // the mark has done its work: metal has no light from behind
 #elif defined(DC_ALBEDO)
     float4 albedo = tAlbedo.SampleLevel(s0, uv, 0);
 #endif

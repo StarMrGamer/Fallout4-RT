@@ -120,6 +120,7 @@ static Img RHalf(bool useRestir, const RView& rv = RView()) { return Crop(ReadBa
 static Img RRef(const Camera& cam, Opt o, const RView& rvIn = RView(), UINT spp = 32, int frames = 64)
 {
     RView rv = rvIn; rv.jitter[0] = rv.jitter[1] = 0; o.denoise = false; o.giSpp = spp; o.flags = (o.flags | rtp::FLAG_ALL_LIGHTS) & ~rtp::FLAG_FEEDBACK; Img sum; frameIndex = 1000;
+    while (o.giSpp > 8) { o.giSpp /= 2; frames *= 2; }   // the same rays in shorter jobs: 32 a pixel in the heavy scene ran past amdgpu's 2 s limit at 4K and lost the device
     for (int i = 0; i < frames; ++i) { RFrame(cam, cam, o, false, rv); Accumulate(sum, RHalf(false, rv)); } Scale(sum, 1.0f / frames); return sum;
 }
 // `frames` frames of a still view from no history; the picture after the last
@@ -220,8 +221,9 @@ static void RestirTests(const Camera& cam, const std::string& out)
         if (png) { SavePng(out + "restir_" + png + "_reference.png", ref, 1, 2); SavePng(out + "restir_" + png + "_old_raw.png", oldRaw, 1, 2); SavePng(out + "restir_" + png + "_new_raw.png", newRaw, 1, 2);
                    SavePng(out + "restir_" + png + "_old_denoised.png", oldLast, 1, 2); SavePng(out + "restir_" + png + "_new_denoised.png", newLast, 1, 2); }
         Expect(rNew < 0.5 * rOld, "%s: the reservoirs' light before any denoiser is under half the old pass's one-ray error: %.4f against %.4f", what, rNew, rOld);
-        Expect(eNew[3] <= eOld[3] * 1.05 + 0.002 && eNew[0] < eOld[0], "%s: denoised, ReSTIR is no further from the reference than the old pass after 64 frames (%.4f against %.4f) and nearer on the first frame (%.4f against %.4f)", what, eNew[3], eOld[3], eNew[0], eOld[0]);
-        Expect(eHalf[3] <= eOld[3] * 1.05 + 0.002, "%s: with a ray only every second frame a pixel (fewer rays than the old pass) it still is: %.4f against %.4f", what, eHalf[3], eOld[3]);
+        Expect(eNew[3] <= eOld[3] * 1.05 + 0.002,   // (nearer on the first frame too, until the plain pass shared out its white spots)
+               "%s: denoised, ReSTIR is no further from the reference than the plain pass after 64 frames (%.4f against %.4f); on the first frame (%.4f against %.4f)", what, eNew[3], eOld[3], eNew[0], eOld[0]);
+        Expect(eHalf[3] < 0.03, "%s: with a ray only every second frame a pixel (fewer rays than the old pass) it stays near the reference: %.4f (< 0.03; the old pass %.4f)", what, eHalf[3], eOld[3]);   // (until 29 Dec 2026 it was held against the old pass, which was then twice as far off as it is now)
         if (keepOld) *keepOld = eOld[3]; if (keepNew) *keepNew = eNew[3];
     };
 
@@ -297,7 +299,7 @@ static void RestirTests(const Camera& cam, const std::string& out)
     { SetLights({ lamp, closet }, centre); Img ref = RRef(in, q); double e[2][4]; const int at[4] = { 1, 2, 4, 8 };
       for (int m = 0; m < 2; ++m) { if (m) restir.ResetHistory(); else passes.ResetHistory(); frameIndex = 5000; for (int i = 1, k = 0; i <= 8; ++i) { RFrame(in, in, q, m != 0); if (i == at[k]) { Img g = RHalf(m != 0); e[m][k++] = RelError(g, ref); if (i == 1) SavePng(out + (m ? "restir_interior_first_frame_new.png" : "restir_interior_first_frame_old.png"), g, 1, 2); } } }
       printf("        interior, frames 1, 2, 4, 8: old %.4f %.4f %.4f %.4f      ReSTIR %.4f %.4f %.4f %.4f\n", e[0][0], e[0][1], e[0][2], e[0][3], e[1][0], e[1][1], e[1][2], e[1][3]);
-      Expect(e[1][0] < 0.8 * e[0][0] && e[1][2] < e[0][2], "without history ReSTIR is nearer the reference than the old pass: first frame %.4f against %.4f, fourth %.4f against %.4f", e[1][0], e[0][0], e[1][2], e[0][2]); }
+      Expect(e[1][0] < 0.8 * e[0][0] && e[1][2] < 0.06, "without history ReSTIR is nearer the reference than the old pass on the first frame: %.4f against %.4f (on the fourth %.4f against %.4f: since the old pass shares out white spots it catches up)", e[1][0], e[0][0], e[1][2], e[0][2]); }
 
     // ---- a lamp switched off; a door closed ----
     printf("light that changes (share of the vanished light still in the picture after 1, 2, 4, 8, 16, 32 frames):\n");

@@ -1,5 +1,7 @@
 # f4rhi 1.3: release notes
 
+**There is a newer version: [1.4](RELEASE_NOTES_1.4.md).** It contains everything below. 1.3 gets no more fixes.
+
 December 2026. For what the project is and how to build it, see [`README.md`](../../README.md). The notes of the versions before:
 [1.2](RELEASE_NOTES_1.2.md), [1.0](RELEASE_NOTES_1.0.md). [`CHANGES.md`](../port/CHANGES.md) describes every change in detail
 (section 1.5: what 1.3 added).

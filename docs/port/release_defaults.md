@@ -1,6 +1,6 @@
 # Release defaults: the play configuration without a batch file
 
-State: version 1.3.
+State: version 1.4.
 
 ## 1. What it is
 
@@ -60,6 +60,8 @@ what a normal start gets.
 | `F4RHI_DXIL_RT` | 0 | 1 | `rhi\native`: the water shaders of the package |
 | `F4RHI_WATER`, `_GLINT`, `_GUIDES` | 0 / 1 / 1 | 1 / 0 / 0 | `docs\port\water.md` |
 | `F4RHI_TEX_THREADS` | 0 | 4 | `rhi\hitch\tex_ahead.inl` `Threads` |
+| `F4RHI_SPRINTCAM` | 0 | 1 | `rhi\camera\bumps.inl` `Tick` |
+| `F4RHI_STUCKFIX`, `_WALKFIX`, `_RELOADFIX`, `_TPOSEFIX`, `_LANDFIX`, `_TWICEFIX` | 0 | 1 | `rhi\gamefix`, `Tick` of each file |
 
 Not in the list on purpose:
 
@@ -163,7 +165,7 @@ mode as failed, to try the Direct3D 11 fallback.
 | `f4rhi_shaders.bin`, `f4rhi_pipelines.bin*`, `f4rhi_lightclass.txt` (optional lamp list) | beside the executable |
 | NGX's own log folder | beside the executable |
 | `nvngx_dlss.dll`, `nvngx_dlssd.dll` | NVIDIA's loader; the application path handed to NGX is the executable's folder |
-| `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll`, `libxess.dll` | beside the executable, never from elsewhere |
+| `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll`, `amd_fidelityfx_denoiser_dx12.dll` (Ray Regeneration), `libxess.dll` | beside the executable, never from elsewhere |
 | `f4rhi_frames.txt` (`F4RHI_FRAMELIST=1`), `f4rhi_shots\mask*.bmp` (`F4RHI_MASKSHOT=1`) | working directory (diagnostics only) |
 
 Nothing a normal run needs depends on the working directory.

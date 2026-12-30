@@ -23,10 +23,14 @@ static bool BurstFindOwner(const void* object, BurstOwner* o)   // up the parent
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static bool BurstOn() { return g_burst.armed; }
+// F4RHI_BURST_EVERY=n (read with every burst): one frame in n is taken, for what changes over seconds.
+static UINT64 g_burstEvery = 1;
+static bool BurstTakes() { return g_presentIndex >= g_burst.fromPresent && (g_presentIndex - g_burst.fromPresent) % g_burstEvery == 0; }
 static void BurstAsk(const char* args)   // main thread, the console list
 {
     BurstState& b = g_burst; char name[64] = ""; int n = 0; UINT x = 0, y = 0, w = 0, h = 0;
     if (sscanf_s(args, "%63s %d %u %u %u %u", name, (unsigned)sizeof name, &n, &x, &y, &w, &h) < 2 || n < 1) { Log("console: burst NAME N [X Y W H]"); return; }
+    char ev[8]; g_burstEvery = GetEnvironmentVariableA("F4RHI_BURST_EVERY", ev, sizeof ev) ? (UINT64)(std::max)(1, atoi(ev)) : 1;
     strcpy_s(b.name, name); b.want = n > 96 ? 96 : n; b.taken = 0; b.x = x; b.y = y; b.w = w ? w : 1280; b.h = h ? h : 960; b.tex.clear(); b.fromPresent = g_presentIndex;
     b.csv = "kind,present,scene,ref,base,reftype,geometry,name,age,intop,version,built,stale,stalemove,px,py,pz,m0,m1,m2,m4,m5,m6,m8,m9,m10,vertices,radius,a,b,c\n"; b.csv.reserve(8u << 20); b.armed = true;
 }
@@ -39,7 +43,7 @@ static void BurstFrame(ID3D11Texture2D* bb)   // frame thread, at the present
         D3D11_TEXTURE2D_DESC s = {}; s.Width = b.w; s.Height = b.h; s.MipLevels = s.ArraySize = 1; s.Format = d.Format; s.SampleDesc.Count = 1; s.Usage = D3D11_USAGE_STAGING; s.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         for (int k = 0; k < b.want; ++k) { ComPtr<ID3D11Texture2D> t; if (FAILED(device->CreateTexture2D(&s, nullptr, &t))) break; b.tex.push_back(t); }
         b.want = (int)b.tex.size(); b.fromPresent = g_presentIndex + 8; if (!b.want) { b.armed = false; Log("burst %s: no memory", b.name); } return; }
-    if (g_presentIndex < b.fromPresent) return;
+    if (!BurstTakes()) return;
     const D3D11_BOX box = { b.x, b.y, 0, b.x + b.w, b.y + b.h, 1 }; cx->CopySubresourceRegion(b.tex[b.taken].Get(), 0, 0, 0, 0, bb, 0, &box);
     { char row[160]; snprintf(row, sizeof row, "P,%llu,%llu,0,0,0,0,picture %d,%.3f\n", (unsigned long long)g_presentIndex, (unsigned long long)scene.frame, b.taken, NowMs()); b.csv += row; }
     if (++b.taken < b.want) return;

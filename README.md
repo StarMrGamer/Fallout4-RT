@@ -2,9 +2,14 @@
 
 | Branch | What it is |
 |---|---|
-| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **the current version, this page. Last updated 2200 PST 12/28/2026.** [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
-| [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | the version before: no metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
-| [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | the first version, kept as it was |
+| [`f4rhi-1.4`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) | **the current version, this page: 1.4.0, 12/30/2026.** New fixes go here. [Release notes](docs/release/RELEASE_NOTES_1.4.md) |
+| [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **outdated, no more fixes.** Everything in it is in 1.4. [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
+| [`fallout-classic`](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic) | Fallout 4 played like the first two Fallouts, on top of version 1.2. It gets fixes of its own |
+| [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | **outdated, no more fixes.** No metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
+| [`f4rhi-1.0`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.0) | **outdated, no more fixes.** The first version, kept as it was |
+
+Which one do you have? The first line of `f4rhi.log` in the game folder says it, and so does the top of the options window (F10).
+No number there means older than 1.4.
 
 # Fallout 4 (PC 1.10.163) on Direct3D 12 with ray tracing
 [![Fallout 4: original vs ray traced, side by side](https://img.youtube.com/vi/2eub1NyrI6o/maxresdefault.jpg)](https://www.youtube.com/watch?v=2eub1NyrI6o)
@@ -18,7 +23,8 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
 
 - ray-traced sun shadows, lamp shadows, one bounce of indirect light and sun shafts (DXR 1.1 ray queries);
 - metal drawn as metal, and ray-traced reflections on it; both are off by default;
-- DLSS Super Resolution with Ray Reconstruction, or AMD FSR or Intel XeSS in its place; NVIDIA Reflex, HDR10 output;
+- DLSS Super Resolution with Ray Reconstruction, or AMD FSR (with Ray Regeneration on a Radeon RX 9000) or Intel XeSS in its place;
+  NVIDIA Reflex, HDR10 output;
 - GGX highlights in the deferred lights;
 - work against hitches: pooled video memory and acceleration structures, scene work off the main thread, a pipeline
   cache, shorter loads;
@@ -26,22 +32,36 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
   VATS, sun glare);
 - our settings in a window of their own, opened from the game's Settings > Display or with F10.
 
-### New in 1.3
+### New in 1.4
+
+- **AMD's Ray Regeneration** for Radeon RX 9000 cards: AMD's own denoiser cleans the ray-traced light, as Ray Reconstruction does on NVIDIA cards.
+  Page "Performance", off at first. It is a first version, tested by one player so far.
+- **Sun shafts no longer crash an AMD card.** If you turned them off with `F4RHI_GODRAYS=0`, delete that line.
+- **Metal reflections work without an NVIDIA card**, with our own filter.
+- **Calmer grass, fewer white spots and lighter shade** on every card without Ray Reconstruction.
+- **Seven animation bugs of the original game repaired**: walking on the spot at a terminal, the reload that starts again and again, the T-pose after
+  loading, the shaking view in a sprint, and three more.
+- **Ray tracing is cheaper**: 1 to 11 % shorter frames on an RTX 5090. A new build of the executable also takes 0.1 to 0.25 ms off the processor's work.
+- **Every version has a number**, in the first line of `f4rhi.log` and at the top of the options window.
+
+Much of this is by [StarMrGamer](https://github.com/StarMrGamer), who sent pull requests 7, 8, 9, 10 and 13. Thanks also to the players who tested builds
+on their Radeon cards and sent logs and videos.
+
+### New in 1.3, and in 1.4 as well
 
 - **Metal drawn as metal.** Bare steel, copper and brass reflect more strongly, in their own colour. Paint, rust and wood on
   the same object are told apart. This stays off until you switch it on.
-- **Ray-traced reflections on metal**, without the speck pattern of an earlier attempt. Off until you switch it on. As of right now
-  it only support Ray Reconstruction, so an NVIDIA RTX card is required. If you own an AMD card and want to test with Ray Regen hit me up.
-- **A window for our settings**, with six pages and a few words beside every row: what each does and what it costs. It's new and has
-  been tried in one short session of play; there is a switch that brings the old list back. Allows you to see the changes live in the game
-- **Upscale before effects** (added 28 December). DLSS, FSR or XeSS can now work on the scene's own light, before bloom, the tone map
-  and depth of field are laid over it. The picture is steadier, skies are smoother and black is really black, so dark rooms look darker.
-  Off until you switch it on: page "Performance", and you see the change at once. It costs 0.1 to 0.4 ms a frame (4K, RTX 5090).
-- **HDR has a switch** (added 28 December): "HDR output" on the page "Picture". It is on, and does something only while HDR is on in Windows.
+- **Ray-traced reflections on metal**, without the speck pattern of an earlier attempt. Off until you switch it on.
+- **A window for our settings**, with six pages and a few words beside every row: what each does and what it costs. You see the changes live in
+  the game. There is a switch that brings the old list back.
+- **Upscale before effects.** DLSS, FSR or XeSS can work on the scene's own light, before bloom, the tone map and depth of field are laid over it.
+  The picture is steadier, skies are smoother and black is really black, so dark rooms look darker. Off until you switch it on: page
+  "Performance", and you see the change at once. It costs 0.1 to 0.4 ms a frame (4K, RTX 5090).
+- **HDR has a switch**: "HDR output" on the page "Picture". It is on, and does something only while HDR is on in Windows.
 - A frame counter for the top left corner. It's off; the window's page "Performance" has the switch.
 
-The [release notes](docs/release/RELEASE_NOTES_1.3.md) have the details, and every row of the window. Version 1.2 brought
-steadier frames, FSR and XeSS, the original's colours and sunbeams in ground fog: see
+The release notes have the details: [1.4](docs/release/RELEASE_NOTES_1.4.md), with every row of the window, and [1.3](docs/release/RELEASE_NOTES_1.3.md).
+Version 1.2 brought steadier frames, FSR and XeSS, the original's colours and sunbeams in ground fog: see
 [its notes](docs/release/RELEASE_NOTES_1.2.md).
 
 ### How fast it is
@@ -68,8 +88,11 @@ will give different figures: see the [system requirements](docs/port/system_requ
 - **Is there a download?** No. This is source code. You build it yourself, from your own copy of the game ("Build" below).
 - **Does it run on AMD or Intel cards?** On AMD, yes: [StarMrGamer](https://github.com/theSchizz92/Fallout4-RT/pull/4) runs version 1.2 on a
   Radeon RX 7800 XT under Linux (Proton) with FSR 4, and wrote the change that makes the ray tracing two to three times as fast there. With it
-  they measured 12 to 16 ms a frame at 2560 x 1440, FSR Quality. It is in this version. AMD under Windows and Intel cards: no report yet.
-  Ray tracing needs DirectX Raytracing 1.1 (Radeon RX 6000 or newer, Intel Arc). Reports are welcome as an issue, with `f4rhi.log`;
+  they measured 12 to 16 ms a frame at 2560 x 1440, FSR Quality. It is in this version. Under Windows two players run it on a
+  Radeon RX 9070 XT with FSR ([issue 14](https://github.com/theSchizz92/Fallout4-RT/issues/14),
+  [issue 17](https://github.com/theSchizz92/Fallout4-RT/issues/17)). Intel cards: no report yet.
+  What to set on a Radeon: Upscaler "AMD FSR". On an RX 9000 try Ray Regeneration "Without lamps". On a slower card set "Metal reflection rays" to
+  "1 in 4" if you use metal reflections. Ray tracing needs DirectX Raytracing 1.1 (Radeon RX 6000 or newer, Intel Arc). Reports are welcome as an issue, with `f4rhi.log`;
   read the log first, it contains folder names.
 - **Do mods work?** Ordinary ones (models, textures, plugins) load as before; only a few have been tried. Script extenders and
   plugins that rely on addresses inside the executable are not expected to work, because the executable is rebuilt.
@@ -77,7 +100,7 @@ will give different figures: see the [system requirements](docs/port/system_requ
 ## About this tree
 
 [`docs/port/CHANGES.md`](docs/port/CHANGES.md) describes every change: what, how and why. The
-[release notes](docs/release/RELEASE_NOTES_1.3.md) are the short form: how to install, every setting, known issues, how to
+[release notes](docs/release/RELEASE_NOTES_1.4.md) are the short form: how to install, every setting, known issues, how to
 go back.
 
 **Source only.** There are no game files, no executables, no shader bytecode and no third-party SDK files here. You
@@ -118,7 +141,7 @@ Nothing in this list is supplied here; each is obtained from its owner under its
 | **Visual C++ 2012 Update 5** (and 2010, 2008, 2005 for a few files) | Microsoft's own packages, unpacked by upstream's `tools\get_vs2012.py` and its siblings | anywhere; set `F4_MSVC_ROOT`, `F4_MSVC2010_ROOT`, `F4_MSVC2008_ROOT`, `F4_MSVC2005_ROOT` |
 | **f4_decomp_exe** at commit `c0adbd16c1ca681fd4d9cc7bfd938c6441591c36` (builds the executable; a separate project under its own terms) | `git clone https://github.com/momusdigital/f4_decomp_exe f4_decomp_exe-main` in the root of this tree, then `git -C f4_decomp_exe-main checkout c0adbd16c1ca681fd4d9cc7bfd938c6441591c36` | `f4_decomp_exe-main\` (ignored by git here; its `decomp` submodule is not needed) |
 | **NVIDIA DLSS SDK**: headers and the `nvsdk_ngx` library for the build; `nvngx_dlss.dll` and `nvngx_dlssd.dll` to run | NVIDIA (github.com/NVIDIA/DLSS), under the DLSS SDK licence | SDK folder: `rhi\build.ps1 -Dlss <folder>`; the two DLLs: beside `Fallout4.exe` |
-| **FidelityFX SDK 2.4.0** (optional, for FSR): headers for the build; `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` to run | AMD (github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), under its licence | SDK folder: `rhi\build.ps1 -Fsr <folder>\Kits\FidelityFX`; the two DLLs (in `signedbin`): beside `Fallout4.exe` |
+| **FidelityFX SDK 2.4.0** (optional, for FSR and Ray Regeneration): headers for the build; `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` and, for Ray Regeneration, `amd_fidelityfx_denoiser_dx12.dll` to run | AMD (github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), under its licence | SDK folder: `rhi\build.ps1 -Fsr <folder>\Kits\FidelityFX`; the DLLs (in `signedbin`; the build copies them to `rhi\out`): beside `Fallout4.exe` |
 | **XeSS SDK 3.0.2** (optional): headers for the build; `libxess.dll` to run | Intel (github.com/intel/xess), under its licence | SDK folder: `rhi\build.ps1 -Xess <folder>`; the DLL (in `bin`): beside `Fallout4.exe` |
 | **NvAPI** (optional, for Reflex) | NVIDIA (github.com/NVIDIA/nvapi) | `rhi\build.ps1 -Nvapi <folder>`. Without it the module builds and reports Reflex unavailable. |
 | **NRD** and **MathLib** (optional; an alternative denoiser that is off by default) | NVIDIA (github.com/NVIDIA-RTX) | `rhi\build.ps1 -Nrd -NrdSdk <folder> -NrdLib <folder>`; `rhi\rt\nrd\prepare.ps1` says how |
@@ -186,12 +209,13 @@ them is in this repository. Keep a copy of the original `Fallout4.exe`, then cop
 | `f4rhi.dll` | you build it (build step 1): `rhi\out\` |
 | `nvngx_dlss.dll`, `nvngx_dlssd.dll` | the DLSS SDK (NVIDIA cards) |
 | `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` | the FidelityFX SDK, for FSR (any card) |
+| `amd_fidelityfx_denoiser_dx12.dll` | the FidelityFX SDK, for Ray Regeneration (Radeon RX 9000) |
 | `libxess.dll` | the XeSS SDK, for XeSS (any card with shader model 6.4) |
 | `f4rhi_shaders.bin` | build step 3, if you made it |
 | `f4rhi_grass.bin` | build step 4 writes it there |
 
-To go back: put the original `Fallout4.exe` back and delete `f4rhi.dll`. If you already play 1.2, only `f4rhi.dll` has to be
-built again: "Coming from 1.2" in the [release notes](docs/release/RELEASE_NOTES_1.3.md), which also say what to do coming from 1.0.
+To go back: put the original `Fallout4.exe` back and delete `f4rhi.dll`. If you already play 1.3 or 1.2, only `f4rhi.dll` has to be
+built again; a new executable is a little faster. See "Install" in the [release notes](docs/release/RELEASE_NOTES_1.4.md), which also say what to do coming from 1.0.
 
 ## Run and settings
 
@@ -204,8 +228,7 @@ display has it on, Reflex). Metal and its reflections are off; the options windo
 - **The options window** stands on the left, so that you see the game on the right. The pause menu goes away and the world stands
   still while the window is open, and most changes show at once. It has six pages: Ray tracing, Reflections, Lamps, Air and
   water, Performance, Picture. It is made for mouse, arrow keys and controller. Esc, F10 or B closes it.
-- **This window is new.** It has been tried in one short session of play. F10, the mouse, a controller and the picture on an HDR
-  display have not been confirmed yet. If it does not work for you, start the game from a text file named `start.bat` in the game's
+- If the window does not work for you, start the game from a text file named `start.bat` in the game's
   folder with these two lines. All our rows are then in Settings > Display again, as in 1.2:
 
   ```bat
@@ -231,8 +254,8 @@ display has it on, Reflex). Metal and its reflections are off; the options windo
 
 ## When something is wrong
 
-`f4rhi.log` beside `f4rhi.dll` is written anew at every start. Its first lines say which mode, adapter and options
-are in effect, and every fallback says why in a sentence:
+`f4rhi.log` beside `f4rhi.dll` is written anew at every start. Its first line says which version it is, the next ones which mode, adapter
+and options are in effect, and every fallback says why in a sentence:
 
 | Machine | What happens |
 |---|---|
@@ -240,6 +263,7 @@ are in effect, and every fallback says why in a sentence:
 | Direct3D 12 without DXR 1.1 | the game's own shadows and lights; the log says the ray view could not be made |
 | No DLSS (not an NVIDIA card, or the DLL missing) | XeSS on an Intel card, FSR on any other, if its file is there; otherwise full resolution with the game's own anti-aliasing; `upscaler: ...`, `DLSS: ...` |
 | No Ray Reconstruction DLL | DLSS Super Resolution with our own denoisers |
+| No row "Ray Regeneration" on a Radeon RX 9000 | the line `denoisers for this card` says what is missing |
 | Display without HDR, or HDR off in Windows | SDR; `HDR output: off: ...` |
 
 Only a person can check the Pip-Boy, VATS, the pause menu, scopes and workbenches; no test of ours sends input to the

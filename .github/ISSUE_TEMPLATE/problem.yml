@@ -1,0 +1,40 @@
+name: "Something is wrong"
+description: "A fault in the picture, a crash, a setting that does nothing, bad frame times, a build that fails"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please try the newest version of [1.4](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) (or of [Fallout Classic](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic)) first. Older ones get no more fixes.
+  - type: input
+    id: version
+    attributes:
+      label: "Version"
+      description: "The first line of `f4rhi.log`, which lies beside `f4rhi.dll` in the game folder. The number is also at the top of the options window (F10). No number there means older than 1.4; then say which branch you built, and when."
+      placeholder: "f4rhi 1.4.0 loaded (commit 1a2b3c4d, built Dec 30 2026)"
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: "Graphics card and driver"
+      placeholder: "maker and model, driver version, Windows 10 or 11"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happens?"
+      description: "And what should happen instead? If it can be seen, a picture or a video helps most."
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: "How can we see it too?"
+      description: "The place in the game, what you did, and whether it happens every time."
+  - type: textarea
+    id: log
+    attributes:
+      label: "f4rhi.log and f4rhi.ini"
+      description: "Drag both files in here. The log is written anew at every start, so copy it before you start the game again. It names folders on your PC; look through it first if you mind that."
