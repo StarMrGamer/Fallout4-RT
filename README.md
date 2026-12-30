@@ -7,7 +7,7 @@ Radeon RX 6000 or newer, or an Intel Arc GPU.
 2. Unpack the zip file (right-click, "Extract All").
 3. Close Fallout 4 and double-click `Install.cmd` in the unpacked folder.
 4. Check the game folder and click "Install". It takes one to two minutes.
-5. Start the game as always. The first start shows a bar for up to a minute, while your card prepares the shaders. **F10** opens the options.
+5. Start the game like usual. The first start shows a bar for up to a minute, while your card compiles shaders. **F10** opens the options.
 
 To take it out again, double-click `Install.cmd` and click "Remove".
 
