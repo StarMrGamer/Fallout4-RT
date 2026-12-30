@@ -66,10 +66,11 @@ static bool WriteRaw()
     for (const Step& s : raw) fprintf(f, "%.4f %.3f %.3f %.3f %.4f %.4f\n", s.t, s.x, s.y, s.z, s.pitch * 57.2957795f, s.yaw * 57.2957795f);
     fclose(f); return true;
 }
+static bool fromHere = false;   // a line "here" in the file: the steps count from where the player stands when the walk is set up (written by a script for a place nobody walked)
 static bool ReadRaw()
 {
     raw.clear(); FILE* f = nullptr; if (_wfopen_s(&f, FilePath(L"f4rhi_path.txt").c_str(), L"r") || !f) return false; char l[256];
-    while (fgets(l, sizeof l, f)) { Step s; if (l[0] == '#') continue; if (!strncmp(l, "world ", 6)) { worldId = strtoul(l + 6, nullptr, 16); continue; }
+    while (fgets(l, sizeof l, f)) { Step s; if (l[0] == '#') continue; if (!strncmp(l, "world ", 6)) { worldId = strtoul(l + 6, nullptr, 16); continue; } if (!strncmp(l, "here", 4)) { fromHere = true; continue; }
         if (sscanf_s(l, "%lf %f %f %f %f %f", &s.t, &s.x, &s.y, &s.z, &s.pitch, &s.yaw) == 6 && s.t >= 0 && s.t < 7200 && isfinite(s.x + s.y + s.z + s.pitch + s.yaw) && (raw.empty() || s.t > raw.back().t)) { s.pitch /= 57.2957795f; s.yaw /= 57.2957795f; raw.push_back(s); } }
     fclose(f); return raw.size() > 10;
 }
@@ -167,7 +168,7 @@ static void Tick()
     switch (state) {
     case kWaiting: {   // for the world, and four seconds of it without a load
         if (!out) { calmFrom = now; return; } if (now - calmFrom < 4000) return;
-        if (mode == 2) { if (!worldId) worldId = world; if (worldId != world && worldId != 0x3c) { Log("path: the route was recorded in world %08x and this is %08x: go there first; nothing is played", worldId, world); mode = 0; return; } }
+        if (mode == 2) { if (float p[8]; fromHere && ReadPlayerPlace(p)) { fromHere = false; for (Step& s : raw) { s.x += p[4]; s.y += p[5]; s.z += p[6]; s.yaw += p[2]; } Smooth(); } if (!worldId) worldId = world; if (worldId != world && worldId != 0x3c) { Log("path: the route was recorded in world %08x and this is %08x: go there first; nothing is played", worldId, world); mode = 0; return; } }
         char h[24], w[24], c[64]; if (!Env("F4RHI_PATH_HOUR", h)) strcpy_s(h, "12"); if (!Env("F4RHI_PATH_WEATHER", w)) strcpy_s(w, "2b52a");
         Console("SetInChargen 1 1 1"); Console("setini \"bDisableAutoSave:SaveGame\" 1"); { static bool once = false; if (!once) { once = true; Console("tgm"); Console("tdetect"); Console("tcai"); } }   /* these three switch over each time */ Console("set timescale to 0"); sprintf_s(c, "set gamehour to %s", h); Console(c); sprintf_s(c, "fw %s", w); Console(c);
         Console("setini \"bDisableAutoVanityMode:Camera\" 1");   // nobody presses anything during a play: the camera would leave the player's eyes and circle him

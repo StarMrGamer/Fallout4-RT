@@ -50,25 +50,43 @@ using Microsoft::WRL::ComPtr;
 // ---------------------------------------------------------------------------------------------------------------------
 // log
 // ---------------------------------------------------------------------------------------------------------------------
-static CRITICAL_SECTION g_logLock;
-static FILE* g_log;
+// A line is put together on the thread that says it and written to the file by a thread of the log's own: the lines the game's main thread
+// says every 600 frames (up to 66 in one frame) took it 0.4 ms, at worst 1.8, most of that in the file system. The writer is woken by the first
+// line of an empty queue, so a line reaches the file within a fraction of a millisecond. LogDrain writes what is left at once, on the caller's thread.
+static CRITICAL_SECTION g_logLock, g_logWrite;   // the queue; the file (one writer at a time, in the queue's order)
+static FILE* g_log; static std::string g_logQueue, g_logOut; static HANDLE g_logWake; static bool g_logOwnThread;
 
+static void LogDrain()
+{
+    if (!g_log) return;
+    EnterCriticalSection(&g_logWrite);
+    EnterCriticalSection(&g_logLock); g_logOut.swap(g_logQueue); LeaveCriticalSection(&g_logLock);
+    if (!g_logOut.empty()) { fwrite(g_logOut.data(), 1, g_logOut.size(), g_log); fflush(g_log); g_logOut.clear(); }
+    LeaveCriticalSection(&g_logWrite);
+}
+static DWORD WINAPI LogWriter(void*)
+{
+    SetThreadDescription(GetCurrentThread(), L"f4rhi log"); for (;;) { WaitForSingleObject(g_logWake, INFINITE); LogDrain(); }
+}
 static void Log(const char* fmt, ...)
 {
     if (!g_log) return;
+    char line[1024]; SYSTEMTIME t; GetLocalTime(&t); std::string more;
+    const int head = snprintf(line, sizeof line, "%02d:%02d:%02d.%03d [%5lu] ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, GetCurrentThreadId()), room = (int)sizeof line - head;
+    va_list a; va_start(a, fmt); const int n = vsnprintf(line + head, room, fmt, a); va_end(a); if (n < 0) return;
+    if (n >= room) { more.resize((size_t)n + 1); va_start(a, fmt); vsnprintf(&more[0], more.size(), fmt, a); va_end(a); more.resize(n); }   // a long line: once more, with room
     EnterCriticalSection(&g_logLock);
-    SYSTEMTIME t; GetLocalTime(&t);
-    fprintf(g_log, "%02d:%02d:%02d.%03d [%5lu] ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, GetCurrentThreadId());
-    va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a);
-    fputc('\n', g_log); fflush(g_log);
+    const bool first = g_logQueue.empty(); g_logQueue.append(line, more.empty() ? head + n : head); g_logQueue += more; g_logQueue += '\n';
     LeaveCriticalSection(&g_logLock);
+    if (!g_logOwnThread) LogDrain(); else if (first) SetEvent(g_logWake);
 }
+void HookLog(const char* fmt, ...) { char s[1024]; va_list a; va_start(a, fmt); vsnprintf(s, sizeof s, fmt, a); va_end(a); Log("%s", s); }   // hooks\hooks.cpp
 
 // native mode (rhi/native/n11.cpp)
 extern "C" void N11_MarkExposure(ID3D11PixelShader* toneMap);
 extern "C" HRESULT N11_Create(IDXGIAdapter* adapter, UINT flags, const DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** swapChain, ID3D11Device** device, D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context);
 extern "C" void N11_SetLog(void (*log)(const char*));
-extern "C" void N11_PsoAlias(unsigned long long original, const void* bytes, size_t size);   // F4RHI_PSOPLAN: a shader created in place of one of the game's
+extern "C" void N11_PsoAlias(const void* original, size_t originalSize, const void* bytes, size_t size);   // F4RHI_PSOPLAN: a shader created in place of one of the game's
 extern "C" void N11_SetPipelineCache(const wchar_t* path);   // before N11_Create: the file pipeline states are kept in between runs
 extern "C" void N11_SetShaderPackage(const wchar_t* path);   // before N11_Create: the file of replacement (DXIL) shaders
 extern "C" unsigned long long N11_Draws();
@@ -7691,8 +7709,8 @@ static void GgxStart(ID3D11Device** device, ID3D11DeviceContext** context)
 {
     { static bool once = false; if (!once) { once = true; metal::Start(); } }
     if (device && *device && Ggx_Init([](const char* line) { Log("%s", line); })) {
+        Ggx_OnReplace(N11_PsoAlias);   // the pipeline plan names the game's shaders (rhi/native/n11_plan.h)
         Ggx_Attach(*device, context ? *context : nullptr);
-        Ggx_Each([](unsigned long long original, const void* bytes, size_t size, int) { N11_PsoAlias(original, bytes, size); });   // the pipeline plan names the game's shaders (rhi/native/n11_plan.h)
     }
 }
 
@@ -7955,6 +7973,7 @@ static LONG CALLBACK LogFault(EXCEPTION_POINTERS* e)
             const DWORD64* sp = (const DWORD64*)c->Rsp; char what[24];
             for (int i = 0; i < 16 && !BadRead(sp + i, 8); ++i) { snprintf(what, sizeof what, "[rsp+0x%x] ->", i * 8); dump(what, sp[i]); }
         }
+        LogDrain();   // (this may be the process's end)
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -8056,9 +8075,12 @@ static void IntroSkip(const char* where)
 
 BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID)
 {
+    if (reason == DLL_PROCESS_DETACH && g_log) {   // the process ends, its other threads are gone: what the log's thread left is written here (if that thread went in the middle of a write, nothing can be done)
+        g_logOwnThread = false; if (TryEnterCriticalSection(&g_logWrite)) { LogDrain(); LeaveCriticalSection(&g_logWrite); } g_log = nullptr;
+    }
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(module);
-        InitializeCriticalSection(&g_logLock);
+        InitializeCriticalSection(&g_logLock); InitializeCriticalSection(&g_logWrite);
         char path[MAX_PATH]; DWORD n = GetModuleFileNameA(module, path, MAX_PATH);
         if (n > 4 && n < MAX_PATH) { strcpy_s(path + n - 4, 5, ".log"); g_log = _fsopen(path, "w", _SH_DENYNO); }   // readable while the game runs
         // Release defaults (options\options.h, docs/port/release_defaults.md): with nothing set, the play configuration.
@@ -8068,6 +8090,7 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID)
         Log("f4rhi " F4RHI_VERSION " loaded (%s%sbuilt " __DATE__ ")", F4RHI_COMMIT, F4RHI_COMMIT[0] ? ", " : ""); Log(defaults ? "defaults: the play configuration is built in (a switch set in the environment or in f4rhi.ini wins; F4RHI_DEFAULTS=0: everything off unless set)"
                                           : "defaults: none (F4RHI_DEFAULTS=0, or F4RHI_MODE names a mode other than native): only what is set is on");
         AddVectoredExceptionHandler(1, LogFault); BackgroundHooks(); IntroSkip("at the DLL's load"); joblog::Install();
+        g_logWake = CreateEventA(nullptr, FALSE, FALSE, nullptr); if (g_logWake) if (HANDLE t = CreateThread(nullptr, 0, LogWriter, nullptr, 0, nullptr)) { SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(t); g_logOwnThread = true; }
     }
     return TRUE;
 }

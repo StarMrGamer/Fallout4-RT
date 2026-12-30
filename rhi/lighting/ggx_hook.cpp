@@ -120,6 +120,7 @@ bool Patch(void* object, int slot, void* hook)
     return true;
 }
 
+void (*g_replaced)(const void*, size_t, const void*, size_t) = nullptr;   // Ggx_OnReplace
 typedef HRESULT (STDMETHODCALLTYPE* CreateShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, ID3D11DeviceChild**);
 typedef void (STDMETHODCALLTYPE* SetShaderFn)(ID3D11DeviceContext*, ID3D11DeviceChild*, ID3D11ClassInstance* const*, UINT);
 typedef HRESULT (STDMETHODCALLTYPE* CreateDeferredFn)(ID3D11Device*, UINT, ID3D11DeviceContext**);
@@ -139,7 +140,7 @@ HRESULT CreateHooked(int kind, int slot, ID3D11Device* device, const void* code,
         if (r)
         {
             HRESULT hr = real(device, g_sets[g_startSet].data + r->offset, r->size, linkage, out);
-            if (SUCCEEDED(hr)) { g_created++; return hr; }
+            if (SUCCEEDED(hr)) { g_created++; if (g_replaced) g_replaced(code, size, g_sets[g_startSet].data + r->offset, r->size); return hr; }
             g_failed++; Say("ggx: replacement %s was refused (0x%08lx); the game's shader stays", r->name, hr);
         }
         return real(device, code, size, linkage, out);
@@ -261,12 +262,7 @@ ID3D11DeviceChild* Ggx_Resolve(ID3D11DeviceChild* shader)
 
 int Ggx_Sets() { return (int)g_sets.size(); }
 
-void Ggx_Each(void (*each)(unsigned long long originalHash, const void* replacement, size_t size, int kind))
-{
-    if (!g_mode || !each || g_startSet < 0 || g_startSet >= (int)g_sets.size()) return;
-    const Set& s = g_sets[g_startSet];
-    for (auto& r : s.rows) each(r.first, s.data + r.second->offset, r.second->size, (int)r.second->compute);
-}
+void Ggx_OnReplace(void (*replaced)(const void* original, size_t originalSize, const void* replacement, size_t size)) { g_replaced = replaced; }
 
 void Ggx_Stats(unsigned* seen, unsigned* expected, unsigned* created, unsigned* refused)
 {

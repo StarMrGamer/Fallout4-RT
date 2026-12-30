@@ -8,6 +8,8 @@ This file covers the work this project added to the f4_decomp source tree:
 - `include\f4rhi_*.h`,
 - the edits this project made to files under `src\` and `build\units\` (the lines it added, not the files they are in).
 
+`rhi\hooks\` comes from Afterglow (<https://github.com/local-ai-demon/afterglow>), which has the same licence and builds on this work.
+
 ## MIT License
 
 Copyright (c) 2026 the f4rhi contributors
@@ -45,7 +47,9 @@ Read this before relying on the licence above. It says what that licence does no
    `df_shadow.hlsl`, `df_tiled.hlsl` and the tone-map shaders in `rhi\hdr\hdr_shaders.h` were written by hand from the
    arithmetic of specific shaders of the game, so that they can take those shaders' places and give the same picture
    where they are meant to. The tables `rhi\lighting\ggx_originals.tsv`, `variants.tsv`, `composite_variants.tsv` and
-   `devtools\shaders\names\*.json` hold identifiers, hashes, sizes and constant names of the game's shaders. None of
+   `devtools\shaders\names\*.json` hold identifiers, hashes, sizes and constant names of the game's shaders;
+   `devtools\psoscan\seen.tsv` holds hashes of them with the drawing states they were used in, and `rhi\hooks\sites.*`
+   addresses, lengths and checksums of places in the executable. None of
    these files contains the game's shader bytecode or decompiler output. To the extent they describe the game's
    shaders, paragraph 2 applies to them as it does to `src\`.
 
@@ -54,7 +58,9 @@ Read this before relying on the licence above. It says what that licence does no
    licences: a legally owned copy of Fallout 4; Microsoft's compilers and Windows SDK; NVIDIA's DLSS SDK (including
    `nvngx_dlss.dll` and `nvngx_dlssd.dll`) and, optionally, NvAPI, NRD and MathLib. The executable a builder makes
    contains the game's code and must never be shared. The f4_decomp_exe tools are a separate project under their own
-   terms and are not part of this tree.
+   terms and are not part of this tree. The download on the releases page is made by `rhi\setup\package.ps1`: it adds
+   files of NVIDIA, AMD, Intel, Microsoft and the Python Software Foundation, each under its owner's licence
+   (`LICENCES.txt` in the download), and nothing of the game.
 
 5. **No affiliation.** Fallout, Fallout 4, Bethesda and ZeniMax are trademarks of ZeniMax Media Inc.; NVIDIA, DLSS
    and Reflex are trademarks of NVIDIA Corporation; DirectX is a trademark of Microsoft Corporation. This project is

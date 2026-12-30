@@ -136,7 +136,8 @@ cascades out altogether, and drawing fewer pixels.
 | Frame generation | built, switched off; a row in the menu | `F4RHI_FG` |
 | Feedback occlusion culling | built, switched off | `F4RHI_CULL` |
 | Worker-thread command recording | built, switched off | `F4RHI_GEO_WORKERS` |
-| Pipeline precompile from a data scan; speculative and asynchronous pipelines | built, switched off | `F4RHI_PSOPLAN`, `_PSOSPEC`, `_PSOASYNC` |
+| Pipeline precompile from a data scan | on when there is a plan file (the setup makes it) | `F4RHI_PSOPLAN` |
+| Speculative and asynchronous pipelines | built, switched off | `F4RHI_PSOSPEC`, `_PSOASYNC` |
 | Frame-rate corrections for cloth, slow motion, movement factors, input, streaming budget | built, switched off | `F4RHI_FRAMETIME` bits 1 to 6 |
 | First-person body shadow | abandoned | `F4RHI_PLAYERSHADOW` |
 | Direct3D 11 on 12 translation | abandoned (kept for comparison) | `F4RHI_MODE=on12` |
@@ -204,6 +205,18 @@ No game function was changed for it: the executable of 1.2 is the executable of 
 
 Pull request 7 is in the game's own files (`src`, `include`, `build`), so it needs a new executable. Everything else is in the module and works with the
 executable of 1.2.
+
+**1.4.1** added:
+
+| Change | Switch | Where |
+|---|---|---|
+| The renderer starts in the unchanged `Fallout4.exe` 1.10.163: a loader (`X3DAudio1_7.dll`, which passes every call on to Windows' own) starts `f4rhi.dll`, and that places 109 hooks in memory once the game has unpacked itself. A place that does not look as expected switches its group off and is named in the log. From Afterglow | none | `rhi/loader`, `rhi/hooks` (`sites.txt` lists the places) |
+| A setup: a window that finds the game, checks its version, makes the shader package and the pipeline plan on the player's PC and copies the files; "Remove" takes away what it copied | none | `rhi/setup`; `package.ps1` puts the download together |
+| The shader package without `fxc`: the same file, byte for byte | `pipeline.py compile --dxc-only` | `devtools/shaders` |
+| The first start prepares every pipeline of the plan behind a bar; the lighting's replaced shaders, the menus' shaders and what recorded play has used are in it; what the driver loads slowly is kept ready | `F4RHI_PSOPLAN` | [3.12](#312-performance-hitches-and-loading); `pso_precompile.md` |
+| The log is written by a thread of its own: up to 1.8 ms less in single frames | none | `rhi/f4rhi.cpp` |
+
+With the unchanged executable pull request 7 is missing, and nothing else.
 
 ---
 
@@ -1496,10 +1509,10 @@ Two changes by StarMrGamer, measured in turns within one launch (downtown Boston
 
 - **On-disk cache** (in the play configuration by default): described in 3.1. A pipeline first seen at a draw costs
   14 to 28 ms; with the cache a later run creates almost none in draws.
-- **`F4RHI_PSOPLAN=1` (built, switched off):** a scan of the game's materials and meshes on the builder's machine
-  (`devtools/pso_scan.py`) yields a plan of 87,880 pipelines, compiled at first launch behind a progress bar.
+- **`F4RHI_PSOPLAN` (on when there is a plan file, since 1.4.1):** a scan of the game's materials and meshes on the builder's machine
+  (`devtools/pso_scan.py`) yields a plan of about 88,000 pipelines, compiled at first launch behind a progress bar.
   Offline it compiled in 5.1 s on 14 threads with a warm driver cache and covered 98.2 % of a recorded play session's
-  pipelines (in-sample). The in-game tour on an empty cache was never run, so it is off.
+  pipelines (in-sample). In the game the first start took 10.2 s, and no frame of the walks after it waited for a shader (`pso_precompile.md` section 6).
 - **`F4RHI_PSOSPEC`, `F4RHI_PSOASYNC` (built, switched off):** pipelines created ahead on speculation, or on worker
   threads at first use. The one in-game launch of the latter lost the device, before the fixes above; not re-run.
 
@@ -1860,9 +1873,9 @@ are missing from it.
 | `F4RHI_PSOCACHE` | 0 | on | — | — | Pipelines kept on disk between runs |
 | `F4RHI_PSOASYNC` | 0 / 1 / 2 | 0 | — | — | Pipelines compiled off the draw thread |
 | `F4RHI_PSOSPEC`, `_PSOSPEC_MS`, `_PSOSPEC_HOLD`, `F4RHI_PSOPAIRS` | N, ms, 1, file | 0, 60000, 0, a file beside the executable | — | — | Pipelines created ahead on speculation |
-| `F4RHI_PSOPLAN` | 1 | 0 | — | — | Compiles an offline plan's pipelines at first launch |
+| `F4RHI_PSOPLAN` | 1, 0 | 1 with a plan file, else 0 | — | — | Compiles an offline plan's pipelines at first launch |
 | `F4RHI_PSOPLAN_FILE`, `_DATA`, `_CMD`, `_LAYERS` | path, folder, command, mask | a file beside the executable, `Data`, none, 7 | — | — | Plan file, data folder, generator command, layers |
-| `F4RHI_PSOPLAN_HOLD`, `_THREADS`, `_BG`, `_KEEP`, `_SLICE` | various | hold on; CPUs less 2; CPUs / 4; 0; none | — | — | The plan's hold, thread counts and measurement aids |
+| `F4RHI_PSOPLAN_HOLD`, `_THREADS`, `_BG`, `_KEEP`, `_SLICE`, `_TIMES` | various | hold 60 s; CPUs less 2; CPUs / 4; 0; none; 0 | — | — | The plan's hold, thread counts and measurement aids |
 
 #### Upscaling, HDR, latency
 

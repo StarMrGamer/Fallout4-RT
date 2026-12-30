@@ -1,8 +1,24 @@
+## Download and install
+
+You need **Fallout 4 for PC, version 1.10.163**. The newer versions that Steam installs today do not work. For ray tracing you need a GeForce RTX, a
+Radeon RX 6000 or newer, or an Intel Arc.
+
+1. Open the [releases page](https://github.com/theSchizz92/Fallout4-RT/releases) and download `Fallout4-RT-1.4.1.zip`.
+2. Unpack the zip file (right-click, "Extract All").
+3. Close Fallout 4 and double-click `Install.cmd` in the unpacked folder.
+4. Check the game folder and click "Install". It takes one to two minutes.
+5. Start the game as always. The first start shows a bar for up to a minute, while your card prepares the shaders. **F10** opens the options.
+
+To take it out again, double-click `Install.cmd` and click "Remove".
+
+Your `Fallout4.exe`, your saves and the game's settings are not changed. The download has nothing of the game in it: the shaders are made
+on your PC, from your own copy. If something is wrong, look at `f4rhi.log` in the game folder and open an [issue](https://github.com/theSchizz92/Fallout4-RT/issues).
+
 ## Versions
 
 | Branch | What it is |
 |---|---|
-| [`f4rhi-1.4`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) | **the current version, this page: 1.4.0, 12/30/2026.** New fixes go here. [Release notes](docs/release/RELEASE_NOTES_1.4.md) |
+| [`f4rhi-1.4`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) | **the current version, this page: 1.4.1, 12/30/2026.** New fixes go here. [Release notes](docs/release/RELEASE_NOTES_1.4.md) |
 | [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **outdated, no more fixes.** Everything in it is in 1.4. [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
 | [`fallout-classic`](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic) | Fallout 4 played like the first two Fallouts, on top of version 1.2. It gets fixes of its own |
 | [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | **outdated, no more fixes.** No metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
@@ -31,6 +47,11 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
 - fixes for running above 60 frames a second and under a render scale (timer, loading screens, Pip-Boy, pause menu,
   VATS, sun glare);
 - our settings in a window of their own, opened from the game's Settings > Display or with F10.
+
+### New in 1.4.1
+
+- **A download with a setup.** Nobody has to build anything any more. The renderer now starts in the unchanged `Fallout4.exe`.
+- **No stutter in new places.** The first start prepares about 88,000 shader combinations behind a bar. In our tests no frame had to wait for a shader after that.
 
 ### New in 1.4
 
@@ -85,7 +106,8 @@ will give different figures: see the [system requirements](docs/port/system_requ
 
 ## Questions that come up
 
-- **Is there a download?** No. This is source code. You build it yourself, from your own copy of the game ("Build" below).
+- **Is there a download?** Yes, since 1.4.1: see "Download and install" above. You can still build it yourself ("Build" below).
+- **Does it work with the newest Fallout 4 from Steam?** No. It needs version 1.10.163. The setup tells you which version it found.
 - **Does it run on AMD or Intel cards?** On AMD, yes: [StarMrGamer](https://github.com/theSchizz92/Fallout4-RT/pull/4) runs version 1.2 on a
   Radeon RX 7800 XT under Linux (Proton) with FSR 4, and wrote the change that makes the ray tracing two to three times as fast there. With it
   they measured 12 to 16 ms a frame at 2560 x 1440, FSR Quality. It is in this version. Under Windows two players run it on a
@@ -94,8 +116,8 @@ will give different figures: see the [system requirements](docs/port/system_requ
   What to set on a Radeon: Upscaler "AMD FSR". On an RX 9000 try Ray Regeneration "Without lamps". On a slower card set "Metal reflection rays" to
   "1 in 4" if you use metal reflections. Ray tracing needs DirectX Raytracing 1.1 (Radeon RX 6000 or newer, Intel Arc). Reports are welcome as an issue, with `f4rhi.log`;
   read the log first, it contains folder names.
-- **Do mods work?** Ordinary ones (models, textures, plugins) load as before; only a few have been tried. Script extenders and
-  plugins that rely on addresses inside the executable are not expected to work, because the executable is rebuilt.
+- **Do mods work?** Ordinary ones (models, textures, plugins) load as before; only a few have been tried. The script extender (F4SE) has not been tried
+  with the download. With an executable you built yourself it is not expected to work, because that one is a different program.
 
 ## About this tree
 
@@ -103,8 +125,9 @@ will give different figures: see the [system requirements](docs/port/system_requ
 [release notes](docs/release/RELEASE_NOTES_1.4.md) are the short form: how to install, every setting, known issues, how to
 go back.
 
-**Source only.** There are no game files, no executables, no shader bytecode and no third-party SDK files here. You
-need your own copy of the game, and you build your own executable from it. Read upstream's README
+**This tree is source only.** There are no game files, no executables, no shader bytecode and no third-party SDK files in it. The
+download on the releases page has our own module and the upscaler files of NVIDIA, AMD and Intel, with their licences, and nothing of the
+game. If you build from this tree you need your own copy of the game, and you build your own executable from it. Read upstream's README
 ([`README_f4_decomp.md`](README_f4_decomp.md)) first: everything it says about what the decompilation is, and is not,
 applies here too. Read [`LICENSE-f4rhi.md`](LICENSE-f4rhi.md) for what is licensed and what is not.
 
@@ -128,9 +151,9 @@ With `f4rhi.dll` deleted from the game folder, the rebuilt executable is the gam
 changes without the upstream source can be made as a change set (`devtools\make_patchset.ps1`; its `MANIFEST.txt`
 lists every path).
 
-## What you need
+## What you need to build it yourself
 
-Nothing in this list is supplied here; each is obtained from its owner under its own licence.
+To play, use the download at the top. Nothing in this list is in this tree; each is obtained from its owner under its own licence.
 
 | What | Where from | Where it goes |
 |---|---|---|
@@ -198,9 +221,9 @@ Set-ExecutionPolicy -Scope Process Bypass
    every distance in the menu; make it again only after installing a mod that changes grass or landscape. It is made
    from your game data: do not share it.
 
-## Install
+## Install what you built
 
-**There is nothing to download here.** The files below are the ones you made in "Build" or got from their owner; none of
+For the download see the top of this page. The files below are the ones you made in "Build" or got from their owner; none of
 them is in this repository. Keep a copy of the original `Fallout4.exe`, then copy into your Fallout 4 folder:
 
 | File | Where you have it from |
@@ -248,8 +271,9 @@ display has it on, Reflex). Metal and its reflections are off; the options windo
   [`docs/port/integration_switches.md`](docs/port/integration_switches.md) and section 4 of
   [`docs/port/CHANGES.md`](docs/port/CHANGES.md) list every switch.
 - `F4RHI_DEFAULTS=0` starts with everything off; `F4RHI_MODE=dx11` runs the original renderer through the module.
-- The first run compiles pipelines as things are first seen and stutters for it; they are kept in
-  `f4rhi_pipelines.bin*` beside the executable for the next run.
+- The setup makes a list of the shader combinations your game and mods can ask for, and the first start prepares them. If you built it yourself, make
+  the list once: `python -I devtools\pso_scan.py auto "<game>\Data" "<game>\f4rhi_pso_plan.bin"`. Without it the first run stutters where something is
+  seen for the first time. What was prepared is kept in `f4rhi_pipelines.bin*` beside the executable, about 0.8 GB with the list.
 - Set the game itself to borderless at your display's resolution.
 
 ## When something is wrong
@@ -282,7 +306,11 @@ need an NVIDIA card; some need files made from your game data in `.local\`.
 - The f4_decomp source and tools: CC0 1.0 ([`LICENSE`](LICENSE)), as upstream states and with the limits upstream states: CC0
   grants no rights in Fallout 4, its code, its data, the libraries linked into it, or any trademark.
 - `third_party\zlib-1.2.7`: the zlib licence.
-- The SDKs of NVIDIA, AMD and Intel, Microsoft's compilers and SDKs, f4_decomp_exe: not included; theirs.
+- `rhi\hooks\` is from [Afterglow](https://github.com/local-ai-demon/afterglow) by local-ai-demon, who turned this project's changes to the game's source into
+  changes of the running game (MIT). The idea of a setup program came from [jakeypiez](https://github.com/jakeypiez).
+- In the download: NVIDIA's DLSS files, AMD's FidelityFX files, Intel's XeSS file, Python and Microsoft's shader compiler, each under its owner's licence
+  (`LICENCES.txt` in the zip file). (C) NVIDIA Corporation; (C) Advanced Micro Devices, Inc.; (C) Intel Corporation. NVIDIA, GeForce RTX and NVIDIA DLSS are trademarks of NVIDIA Corporation.
+- The SDKs of NVIDIA, AMD and Intel, Microsoft's compilers and SDKs, f4_decomp_exe: not in this tree; theirs.
 
 Fallout, Fallout 4, Bethesda and ZeniMax are trademarks of ZeniMax Media Inc. This project is not affiliated with or
 endorsed by them. Takedown requests for the decompiled source go to upstream's contact in `README_f4_decomp.md`; for

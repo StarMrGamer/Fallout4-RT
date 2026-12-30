@@ -4,10 +4,39 @@
 [1.3](RELEASE_NOTES_1.3.md), [1.2](RELEASE_NOTES_1.2.md), [1.0](RELEASE_NOTES_1.0.md). [`CHANGES.md`](../port/CHANGES.md) describes every
 change in detail (section 1.6: what 1.4 added).
 
-Like the versions before, this is **source only**: no game file, no executable, no third-party SDK file.
+**Since 1.4.1 there is a download with a setup**, on the [releases page](https://github.com/theSchizz92/Fallout4-RT/releases). This tree itself is source
+only, like the versions before: no game file, no executable, no third-party SDK file.
 
 In short: 1.4 is the first version made for AMD cards as well. It adds AMD's Ray Regeneration, repairs the crash with sun shafts, repairs seven
 animation bugs of the original game, and takes in four of StarMrGamer's pull requests. Everything 1.3 brought is in it; the list is [below](#what-13-brought).
+
+## New in 1.4.1
+
+### A download with a setup
+
+- You unpack a zip file, double-click `Install.cmd` and click "Install". It takes one to two minutes. "Remove" takes everything out again.
+- It works with **version 1.10.163** of the game and no other. It looks for the game by itself (Steam, GOG, the old disc version) and says which version it
+  found.
+- **Your `Fallout4.exe` is not changed.** The renderer changes the running game in memory, at 109 places. That part comes from
+  [Afterglow](https://github.com/local-ai-demon/afterglow) by local-ai-demon. The idea of a setup came from [jakeypiez](https://github.com/jakeypiez).
+- The shaders are made on your PC, from your own copy of the game. Nothing is downloaded, and nothing of the game is in the zip file.
+- Left out against an executable you build yourself: StarMrGamer's pull request 7, 0.1 to 0.25 ms a frame. "Grass distance" needs one more file
+  (`devtools\build_grass.ps1`, as before).
+
+### No stutter in new places
+
+- A shader combination that a card has never seen has to be compiled, 15 to 60 ms each. Until now that happened in the middle of play, whenever something
+  was seen for the first time.
+- The setup now lists every combination your game and your mods can ask for, about 88,000. The first start prepares them behind a bar: 10 seconds on a Ryzen 7
+  9800X3D with an RTX 5090. A Radeon takes longer. After 60 seconds the game starts in any case and the rest is done in the background.
+- Later starts show the bar for less than a second. A new graphics driver makes the game prepare them once more. After adding many mods, click "Install" again.
+- It takes about 0.8 GB in the game folder.
+- `f4rhi.log` is now written in the background. Up to 1.8 ms went into single frames for it, every five seconds.
+
+### Not tried yet
+
+The download was tested on one PC: Windows 11, RTX 5090. Not tried: a Radeon or an Intel Arc in the game (the shaders were built with AMD's driver, but nothing was
+played), the script extender (F4SE), and a copy of 1.10.163 that Steam itself keeps. Reports are welcome as an issue, with `f4rhi.log`.
 
 ## New in 1.4
 
@@ -130,13 +159,17 @@ What metal reflections cost, and the frame times of the walk through Boston, are
 
 ## Install
 
-As the README says under "Build" and "Install".
+With the download: unpack it, double-click `Install.cmd`, click "Install". The README has the steps. If you used an executable of your own, put the original
+`Fallout4.exe` back first. Your `f4rhi.ini` stays.
+
+If you build it yourself: as the README says under "Build" and "Install what you built". The rest of this chapter is for that.
 
 ### Coming from 1.3
 
 1. Build `f4rhi.dll` again and copy it over the old one. The shader package, the grass file and your `f4rhi.ini` stay.
 2. Build `Fallout4.exe` again too if you want the "Less waiting on the processor" part. Everything else works with the executable you have.
-3. The first line of `f4rhi.log` then says 1.4.0.
+3. The first line of `f4rhi.log` then says 1.4.1.
+4. For a first run without stutter make the list of shader combinations once: `python -I devtools\pso_scan.py auto "<game>\Data" "<game>\f4rhi_pso_plan.bin"`.
 
 ### Coming from 1.2
 
@@ -160,7 +193,7 @@ F4RHI_RTREFLECT=metal
 
 ### Switching Ray Regeneration on
 
-You need a Radeon RX 9000 card and AMD's FidelityFX SDK 2.4.0.
+You need a Radeon RX 9000 card. With the download, begin at step 3. If you build it yourself you also need AMD's FidelityFX SDK 2.4.0.
 
 1. Build the module with the SDK: `rhi\build.ps1 -Fsr <SDK>\Kits\FidelityFX`, with your other folders as before.
 2. Copy three more files from `rhi\out` to the game folder: `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll`,
@@ -290,6 +323,7 @@ variable only.
 
 | Version | | What changed |
 |---|---|---|
+| 1.4.1 | 30 December 2026 | a download with a setup, for the unchanged `Fallout4.exe`; all shader combinations prepared at the first start, so no stutter in new places; the log is written in the background |
 | 1.4.0 | 30 December 2026 | AMD's Ray Regeneration; sun shafts no longer crash an AMD card; metal reflections without an NVIDIA card; seven animation bugs repaired; ray tracing is cheaper; the version stands in the log and in the options window |
 | 1.3.3 | 28 December 2026 | upscale before effects, a switch for HDR |
 | 1.3.2 | 28 December 2026 | the black patch over the Pip-Boy's screen; metal reflections with a ray for every pixel |

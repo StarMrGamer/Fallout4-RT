@@ -765,6 +765,17 @@ struct SwapChain final : IDXGISwapChain {
         auto box = [&](LONG l, LONG t, LONG r, LONG b, const float* colour) { D3D12_RECT rc = { l < 0 ? 0 : l, t < 0 ? 0 : t, r > W ? W : r, b > H ? H : b }; if (rc.right > rc.left && rc.bottom > rc.top) list->ClearRenderTargetView(v->handle, colour, 1, &rc); };
         box(x0 - e, y0 - e, x1 + e, y0 + bh + e, rim); box(x0, y0, x1, y0 + bh, dark);
         if (total > 0) box(x0, y0, x0 + (LONG)((long long)(x1 - x0) * (done < total ? done : total) / total), y0 + bh, lit);
+        // what this is, above the figures (letters of 5 x 7 points; only the ones the line needs)
+        static const char* const letters = "ADEFGHILNOPRSTY-"; static const unsigned char points[16][7] = {
+            { 0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11 }, { 0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e }, { 0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f }, { 0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10 },
+            { 0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f }, { 0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11 }, { 0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e }, { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f },
+            { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }, { 0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e }, { 0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10 }, { 0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11 },
+            { 0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e }, { 0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }, { 0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04 }, { 0x00, 0x00, 0x00, 0x1f, 0x00, 0x00, 0x00 } };
+        const char* const line = "PREPARING SHADERS - FIRST START ONLY"; const LONG s = bh / 4 > 1 ? bh / 4 : 1, lx = x0, ly = y0 - e - bh * 3 - bh * 3 - 7 * s;   // (one rectangle to a call: about 400 in one ClearRenderTargetView overrun a buffer inside NVIDIA's driver 621.47 and end the process)
+        box(lx - 2 * s, ly - 2 * s, lx + (LONG)strlen(line) * 6 * s + s, ly + 9 * s, dark);
+        for (int i = 0; line[i]; ++i) if (const char* at = line[i] == ' ' ? nullptr : strchr(letters, line[i])) for (int r = 0; r < 7; ++r) for (int q = 0; q < 5; ++q) {
+            int n = 0; while (q + n < 5 && (points[at - letters][r] >> (4 - q - n) & 1)) ++n; if (!n) continue;   // a run of points side by side
+            box(lx + (i * 6 + q) * s, ly + r * s, lx + (i * 6 + q + n) * s, ly + (r + 1) * s, lit); q += n; }
         // the figures: "done-total" above the bar's left end
         static const unsigned char segments[10] = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };   // bits: a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle
         char text[32]; snprintf(text, sizeof text, "%ld-%ld", done, total); const LONG dh = bh * 3, dw = dh / 2, t = dh / 8 > 1 ? dh / 8 : 1; LONG x = x0; const LONG y = y0 - e - dh - bh;
@@ -784,7 +795,7 @@ struct SwapChain final : IDXGISwapChain {
             const ULONGLONG now = GetTickCount64();
             if (plan.capS > 0 && (now - t0) > plan.capS * 1000) { plan.background = true; break; }
             if (drawn != back) { if (view) { view->Release(); view = nullptr; } drawn = back; if (back) device->CreateRenderTargetView(back, nullptr, &view); }
-            if (view) PlanBar(c, static_cast<RenderTargetView*>(view), plan.examined.load(), plan.total.load());
+            if (view && now - t0 > 400) PlanBar(c, static_cast<RenderTargetView*>(view), plan.examined.load(), plan.total.load());
             if (FAILED(Present(1, 0))) break; ++shown;
             if (mine) { MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE); }
             Sleep(25);

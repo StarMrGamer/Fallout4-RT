@@ -36,6 +36,7 @@ static struct HdrHook {
     std::atomic<long> replaced[3]; std::atomic<long> refused{ 0 };
     void (*say)(const char* fmt, ...) = nullptr;
     void (*made)(ID3D11PixelShader*) = nullptr;      // told of each replaced tone map (the classic mode reads the exposure at its draw)
+    void (*swapped)(const void*, size_t, const void*, size_t) = nullptr;   // told of each replacement, with the bytecode of both (N11_PsoAlias)
 } g_hdrHook;
 
 typedef HRESULT (STDMETHODCALLTYPE* HdrCreatePsFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, ID3D11PixelShader**);
@@ -46,6 +47,7 @@ static HRESULT STDMETHODCALLTYPE HdrOutCreatePixel(ID3D11Device* device, const v
         if (size != k.rows[i].size || !k.blob[i] || HdrFnv(code, size) != k.rows[i].hash) continue;
         HRESULT hr = real(device, k.blob[i]->GetBufferPointer(), k.blob[i]->GetBufferSize(), linkage, out);
         if (SUCCEEDED(hr) && k.made && i < 2) k.made(*out);
+        if (SUCCEEDED(hr) && k.swapped) k.swapped(code, size, k.blob[i]->GetBufferPointer(), k.blob[i]->GetBufferSize());
         if (SUCCEEDED(hr)) { if (k.replaced[i]++ == 0 && k.say) k.say("HDR output: the game's %s pixel shader is replaced", k.rows[i].name); return hr; }
         ++k.refused; if (k.say) k.say("HDR output: the replacement of %s was refused (0x%08lx); the game's shader stays", k.rows[i].name, hr); break;
     }
