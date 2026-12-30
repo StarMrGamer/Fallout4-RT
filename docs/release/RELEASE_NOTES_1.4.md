@@ -60,7 +60,7 @@ With Ray Reconstruction on, none of these change the picture.
 - **Build and test on Linux**, by StarMrGamer ([pull request 8](https://github.com/theSchizz92/Fallout4-RT/pull/8)): scripts in `devtools/linux`. We have read them
   and have not run them.
 - **Every version has a number now.** It stands in the first line of `f4rhi.log` and at the top of the options window.
-- **The Reflections choice "On" is gone.** It sent one ray for four pixels to everything with some shine, also to surfaces that are meant to be matt, and
+- **The Reflections choice "On" is gone.** It sent one ray for four pixels to everything with some shine, also to surfaces that are meant to be matte, and
   the result was noisy. "Metal" is the one to use, and it takes the place of "On" where that was set. It needs "Metal surfaces".
 - Sheet metal such as the bus stops is now recognised as metal by the filters. It looks as before.
 
