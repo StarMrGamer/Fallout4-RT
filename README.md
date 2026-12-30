@@ -1,7 +1,7 @@
 ## Download and install
 
 You need **Fallout 4 for PC, version 1.10.163**. The newer versions that Steam installs today do not work, but the old release can be downloaded from Steam using Steam's Console. For ray tracing you need a GeForce RTX, a
-Radeon RX 6000 or newer, or an Intel Arc.
+Radeon RX 6000 or newer, or an Intel Arc GPU.
 
 1. Open the [releases page](https://github.com/theSchizz92/Fallout4-RT/releases) and download `Fallout4-RT-1.4.1.zip`.
 2. Unpack the zip file (right-click, "Extract All").
