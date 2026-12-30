@@ -72,11 +72,11 @@ switch: `F4RHI_RELOADFIX=0` in `f4rhi.ini`, for example, brings the old behaviou
 | Bug | What happens now | Switch |
 |---|---|---|
 | Walking on the spot at a terminal or power armor, above 60 frames a second | After about a second the game notices and carries on | `F4RHI_STUCKFIX` |
-| Third person: he keeps walking sideways or diagonally after aiming | He walks forward within half a second | `F4RHI_WALKFIX` |
+| Third person: character keeps walking sideways or diagonally after aiming | character walks forward within half a second | `F4RHI_WALKFIX` |
 | Third person: the reload starts again and again while he sneaks in short steps | The reload finishes | `F4RHI_RELOADFIX` |
 | The view shakes in a first-person sprint over uneven ground | Smooth | `F4RHI_SPRINTCAM` |
 | T-pose after a place has loaded | The animation starts as soon as its file is there | `F4RHI_TPOSEFIX` |
-| Falling does not end after the landing | He lands after about a second | `F4RHI_LANDFIX` |
+| Falling does not end after the landing | character lands after about a second | `F4RHI_LANDFIX` |
 | Two kinds of grenade in the hand at once | One is taken off after a second | `F4RHI_TWICEFIX` |
 
 The first four were seen in the game with and without the repair. The last three did not happen by themselves on our PC, so they were tested by forcing
