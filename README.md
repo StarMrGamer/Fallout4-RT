@@ -2,10 +2,14 @@
 
 You need **Fallout 4 for PC, version 1.10.163**. The newer versions that Steam installs today do not work, but the old release can be downloaded from Steam using Steam's Console. Use this guide to help: https://forums.nexusmods.com/topic/13494967-downgrading-fallout-4-from-1109840-to-1101630-steam/  
 
+Did you go back to 1.10.163 with a downgrade tool? Then look at `Data\Fallout4 - Shaders.ba2`: right-click, Properties, "Size". It has to be **12,795,022 bytes**. Some tools leave
+the newer file there, and the setup cannot use it; take that one file from the 1.10.163 download of the guide. Don't use Steam's "Verify integrity of game files": it installs the
+newest version of the game again.
+
 For ray tracing you need a GeForce RTX, a
 Radeon RX 6000 or newer, or an Intel Arc GPU.
 
-1. Open the [releases page](https://github.com/theSchizz92/Fallout4-RT/releases) and download `Fallout4-RT-1.4.2.zip`.
+1. Open the [releases page](https://github.com/theSchizz92/Fallout4-RT/releases) and download `Fallout4-RT-1.4.3.zip`.
 2. Unpack the zip file (right-click, "Extract All").
 3. Close Fallout 4 and double-click `Install.cmd` in the unpacked folder.
 4. Check the game folder and click "Install". It takes one to two minutes.
@@ -20,7 +24,7 @@ on your PC, from your own copy. If something is wrong, look at `f4rhi.log` in th
 
 | Branch | What it is |
 |---|---|
-| [`f4rhi-1.4`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) | **the current version, this page: 1.4.2, 12/30/2026.** New fixes go here. [Release notes](docs/release/RELEASE_NOTES_1.4.md) |
+| [`f4rhi-1.4`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) | **the current version, this page: 1.4.3, 12/30/2026.** New fixes go here. [Release notes](docs/release/RELEASE_NOTES_1.4.md) |
 | [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **outdated, no more fixes.** Everything in it is in 1.4. [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
 | [`fallout-classic`](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic) | Fallout 4 played like the first two Fallouts, on top of version 1.2. It gets fixes of its own |
 | [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | **outdated, no more fixes.** No metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
@@ -49,6 +53,14 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
 - fixes for running above 60 frames a second and under a render scale (timer, loading screens, Pip-Boy, pause menu,
   VATS, sun glare);
 - our settings in a window of their own, opened from the game's Settings > Display or with F10.
+
+### New in 1.4.3
+
+- **It works with the script extender (F4SE) and High FPS Physics Fix.** With that mod installed the renderer refused to start. Now both run together. Start the game with
+  `f4se_loader.exe` as always.
+- **The setup says what is wrong with the shader file.** When `Fallout4 - Shaders.ba2` comes from a newer version of the game it says so. The old message advised Steam's "Verify
+  integrity of game files", which was wrong: that installs the newest version.
+- If you don't use F4SE and your 1.4.2 runs, you don't need this version.
 
 ### New in 1.4.2
 
@@ -123,8 +135,8 @@ will give different figures: see the [system requirements](docs/port/system_requ
   What to set on a Radeon: Upscaler "AMD FSR". On an RX 9000 try Ray Regeneration "Without lamps". On a slower card set "Metal reflection rays" to
   "1 in 4" if you use metal reflections. Ray tracing needs DirectX Raytracing 1.1 (Radeon RX 6000 or newer, Intel Arc). Reports are welcome as an issue, with `f4rhi.log`;
   read the log first, it contains folder names.
-- **Do mods work?** Ordinary ones (models, textures, plugins) load as before; only a few have been tried. The script extender (F4SE) has not been tried
-  with the download. With an executable you built yourself it is not expected to work, because that one is a different program.
+- **Do mods work?** Ordinary ones (models, textures, plugins) load as before; only a few have been tried. The script extender (F4SE) works
+  with the download since 1.4.3: start the game with `f4se_loader.exe`. With an executable you built yourself it is not expected to work, because that one is a different program.
 
 ## About this tree
 

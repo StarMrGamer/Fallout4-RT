@@ -10,6 +10,29 @@ only, like the versions before: no game file, no executable, no third-party SDK 
 In short: 1.4 is the first version made for AMD cards as well. It adds AMD's Ray Regeneration, repairs the crash with sun shafts, repairs seven
 animation bugs of the original game, and takes in four of StarMrGamer's pull requests. Everything 1.3 brought is in it; the list is [below](#what-13-brought).
 
+## New in 1.4.3
+
+### It works with the script extender (F4SE) and High FPS Physics Fix
+
+- Started through F4SE with the mod High FPS Physics Fix installed, the renderer refused to start and `f4rhi.log` said "PresentBarrier was changed by something else". The mod
+  changes two of the places in the game that the renderer needs. The renderer now starts, and leaves the game's timing to the mod. Thanks to Vo-cat for the log
+  ([issue 21](https://github.com/theSchizz92/Fallout4-RT/issues/21)).
+- **You don't need that mod for the right game speed.** Without it our own correction does that, as before. The mod corrects a few more things above 60 frames a second, such
+  as the speed of the wind and of lock picking.
+- Tested with the unchanged game at 3840 x 2160: F4SE 0.6.23 alone, with High FPS Physics Fix 0.8.23, and with that and Addictol 1.6.0. The game ran at the right speed, and
+  the frame times were the same as without F4SE.
+- Not tried: a start through Mod Organizer 2, Mod Configuration Menu, LooksMenu and Buffout 4.
+- Start the game with `f4se_loader.exe`, as always with F4SE. The setup and its steps are the same.
+
+### The setup says what is wrong with the shader file
+
+- `Data\Fallout4 - Shaders.ba2` has to be the one of 1.10.163: **12,795,022 bytes**. Some downgrade tools leave the file of the newer game there (12,845,022 bytes in 1.11.240).
+  The setup cannot use that one: it has other shaders. Its message now says so. Found with Vo-cat's help.
+- The old message said "missing or damaged" and advised Steam's "Verify integrity of game files". **That advice was wrong**: Steam then installs the newest version of the game.
+  If you followed it, get 1.10.163 again with the guide in the README.
+
+Nothing else changed. If you don't use F4SE and your 1.4.2 runs, you don't need this version.
+
 ## New in 1.4.2
 
 ### The setup works from every drive
@@ -47,7 +70,7 @@ Nothing else changed. If your 1.4.1 is installed and runs, you don't need this v
 ### Not tried yet
 
 The download was tested on one PC: Windows 11, RTX 5090. Not tried: a Radeon or an Intel Arc in the game (the shaders were built with AMD's driver, but nothing was
-played), the script extender (F4SE), and a copy of 1.10.163 that Steam itself keeps. Reports are welcome as an issue, with `f4rhi.log`.
+played), the script extender (F4SE; it works since 1.4.3), and a copy of 1.10.163 that Steam itself keeps. Reports are welcome as an issue, with `f4rhi.log`.
 
 ## New in 1.4
 
@@ -179,7 +202,7 @@ If you build it yourself: as the README says under "Build" and "Install what you
 
 1. Build `f4rhi.dll` again and copy it over the old one. The shader package, the grass file and your `f4rhi.ini` stay.
 2. Build `Fallout4.exe` again too if you want the "Less waiting on the processor" part. Everything else works with the executable you have.
-3. The first line of `f4rhi.log` then says 1.4.2.
+3. The first line of `f4rhi.log` then says 1.4.3.
 4. For a first run without stutter make the list of shader combinations once: `python -I devtools\pso_scan.py auto "<game>\Data" "<game>\f4rhi_pso_plan.bin"`.
 
 ### Coming from 1.2
@@ -334,6 +357,7 @@ variable only.
 
 | Version | | What changed |
 |---|---|---|
+| 1.4.3 | 30 December 2026 | works with the script extender (F4SE) and High FPS Physics Fix; the setup says when the shader file is from another version of the game |
 | 1.4.2 | 30 December 2026 | the setup works from every drive |
 | 1.4.1 | 30 December 2026 | a download with a setup, for the unchanged `Fallout4.exe`; all shader combinations prepared at the first start, so no stutter in new places; the log is written in the background |
 | 1.4.0 | 30 December 2026 | AMD's Ray Regeneration; sun shafts no longer crash an AMD card; metal reflections without an NVIDIA card; seven animation bugs repaired; ray tracing is cheaper; the version stands in the log and in the options window |

@@ -5,7 +5,8 @@
 # the device and the frame
 call  CreateDevice        0x141d17879 device
 mid   PresentFrame        0x141d0b692 device
-mid   PresentBarrier      0x141d0b6a0 device
+# faster loading only, so a group of its own: High FPS Physics Fix puts its own code here
+mid   PresentBarrier      0x141d0b6a0 presentbarrier
 wrap  TemporalData        0x141d22a10 jitter
 wrap  OnIdle              0x140d38e60 frame
 call  IdleLoadedCells     0x140d39232 frame

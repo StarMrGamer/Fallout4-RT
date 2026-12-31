@@ -383,6 +383,15 @@ static const HookSite kSites[] = {
 #include "sites.inc"
 };
 
+// High FPS Physics Fix (an F4SE plugin) keeps the game's speed apart from the frame rate as well. Both at once would correct everything twice: with it
+// the game's timing is left to it. Its file is looked for too, for it may be started after us. (Afterglow does the same)
+static bool PhysicsFix()
+{
+    if (GetModuleHandleA("HighFPSPhysicsFix.dll")) return true; if (!GetModuleHandleA("f4se_1_10_163.dll")) return false;
+    char p[MAX_PATH + 48]; const DWORD n = GetModuleFileNameA(nullptr, p, MAX_PATH); char* const at = n && n < MAX_PATH ? strrchr(p, '\\') : nullptr; if (!at) return false;
+    strcpy_s(at + 1, sizeof p - (at + 1 - p), "Data\\F4SE\\Plugins\\HighFPSPhysicsFix.dll"); return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
+}
+
 // For the loader (rhi\loader): called once, before any of the game's own code has run. 1: the hooks are in place; 0: this is not the unchanged 1.10.163
 // (another version, or a program built from the source, which has all this in it), or the memory could not be written: nothing was changed
 extern "C" __declspec(dllexport) int __cdecl F4RHI_HookGame(void)
@@ -390,6 +399,8 @@ extern "C" __declspec(dllexport) int __cdecl F4RHI_HookGame(void)
     char* exe = (char*)GetModuleHandleA(nullptr); const auto* nt = (const IMAGE_NT_HEADERS64*)(exe + ((const IMAGE_DOS_HEADER*)exe)->e_lfanew);
     if (nt->FileHeader.TimeDateStamp != 0x5ddc40fa) { HookLog("hooks: this is not Fallout4.exe 1.10.163 (time stamp %08x): nothing is changed in it", nt->FileHeader.TimeDateStamp); return 0; }
     for (const auto *s = IMAGE_FIRST_SECTION(nt), *e = s + nt->FileHeader.NumberOfSections; s != e; ++s) if (!memcmp(s->Name, ".f4", 3)) { HookLog("hooks: a program built from the source: it has the changes in it"); return 0; }
+    if (GetModuleHandleA("f4se_1_10_163.dll")) HookLog("compatibility: started by the script extender (F4SE)");
+    if (PhysicsFix()) { HooksLeaveOut("frametime"); HookLog("compatibility: High FPS Physics Fix is installed: the game's timing is left to it"); }
     g_exe = exe; if (HooksInstall(kSites, sizeof kSites / sizeof *kSites)) return 1;
     char quiet[8]; if (!GetEnvironmentVariableA("F4RHI_BACKGROUND", quiet, sizeof quiet)) MessageBoxA(nullptr, "Fallout 4 RT could not start: this Fallout4.exe is not the usual one of version 1.10.163, or another mod changed it first. The game now starts without ray tracing.\n\nThe file f4rhi.log in the game folder has the details.", "Fallout 4 RT", MB_ICONWARNING | MB_SETFOREGROUND);
     g_exe = nullptr; return 0;

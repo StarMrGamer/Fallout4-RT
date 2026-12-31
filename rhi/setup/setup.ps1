@@ -46,12 +46,15 @@ function Invoke-Shaders([string]$Work) {   # your game's shaders for Direct3D 12
         @(35, 'Building 2,013 shaders for Direct3D 12', 'pipeline.py', 'compile', '--dxc-only', '--jobs', "$jobs"), @(78, 'Building the water shaders', 'fwd.py', 'write', '--families', 'Water'),
         @(80, 'Building the water shaders', 'fwd.py', 'compile', '--jobs', "$jobs"), @(82, 'Checking the water shaders', 'fwd.py', 'static'),
         @(84, 'Packing and checking the shaders', 'package.py', 'build', '--work', $Work, '--fwd', 'fwd/dxil', '--out', "$Work\$shaders"))
+    # (never "Verify integrity of game files" as advice: Steam then puts in the newest version of the game, which the renderer does not run in)
+    $again = 'Put the one of version 1.10.163 back, then try again: the guide on our front page shows how to get it from Steam. Do not use Steam''s "Verify": it installs the newest version.'
     foreach ($s in $steps) {
         Tell $s[0] $s[1]; $log = & { $ErrorActionPreference = 'Continue'; & $python -I -B (Join-Path $scripts $s[2]) @($s | Select-Object -Skip 3) 2>&1 | ForEach-Object { "$_" } }; $code = $LASTEXITCODE
         [IO.File]::AppendAllText("$Records\setup.log", "== $($s[2..9] -join ' ')`r`n$($log -join "`r`n")`r`n")
-        if ($code -eq 3 -and $s[2] -eq 'extract.py') { throw 'Data\Fallout4 - Shaders.ba2 is missing or damaged. Repair the game in its store (Steam: "Verify integrity of game files"), then try again.' }
+        if ($code -eq 3 -and $s[2] -eq 'extract.py') { throw "Data\Fallout4 - Shaders.ba2 is missing or damaged. $again" }
+        if ($code -eq 4 -and $s[2] -eq 'extract.py') { throw "Data\Fallout4 - Shaders.ba2 is from another version of the game than Fallout4.exe. $again" }
         if ($code) { throw "The shaders could not be prepared ($($s[2]), code $code). The details are in $Records\setup.log" }
-        if ($s[2] -eq 'extract.py' -and ([IO.File]::ReadAllText("$Work\manifest.json") -notmatch 'b8ddf1ce40d90636104f5b54f2f0b307')) { throw 'Data\Fallout4 - Shaders.ba2 is not the one of Fallout 4 1.10.163. Repair the game in its store (Steam: "Verify integrity of game files"), then try again.' }
+        if ($s[2] -eq 'extract.py' -and ([IO.File]::ReadAllText("$Work\manifest.json") -notmatch 'b8ddf1ce40d90636104f5b54f2f0b307')) { throw "Data\Fallout4 - Shaders.ba2 is from another version of the game than Fallout4.exe. $again" }
     }
     $f = [IO.File]::OpenRead("$Work\$shaders"); try { $h = New-Object byte[] 16; [void]$f.Read($h, 0, 16) } finally { $f.Dispose() }
     if ([BitConverter]::ToUInt32($h, 12) -ne 2013) { throw "The shader file is not complete. The details are in $Records\setup.log" }

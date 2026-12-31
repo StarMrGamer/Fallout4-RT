@@ -112,16 +112,18 @@ def main(argv):
     out = safe_output(out)
     inventory = load_module("shader_inventory", os.path.join(os.path.dirname(HERE), "shader_inventory.py"))
     expected = inventory.expected_blocks()
+    other = False   # the archive is whole, but of another version of the game (the ones after 1.10.163 have 186 blocks)
     try:
         name, data = load_package(game)
         blocks, problem = inventory.walk(data)
         if problem:
             raise SystemExit("package walk failed: " + problem)
         if len(expected) != len(blocks):
+            other = True
             raise SystemExit("the package has %d blocks, the loader reads %d" % (len(blocks), len(expected)))
-    except (Exception, SystemExit) as error:   # code 3: it is the game's archive, nothing else (rhi/setup/setup.ps1 tells the player so)
+    except (Exception, SystemExit) as error:   # code 3: it is the game's archive, nothing else; 4: that of another version (rhi/setup/setup.ps1 tells the player so)
         print("the game's shader archive cannot be used: %s: %s" % (type(error).__name__, error), file=sys.stderr)
-        return 3
+        return 4 if other else 3
     os.makedirs(os.path.join(out, "blobs"), exist_ok=True)
     records = []
     unique = {}

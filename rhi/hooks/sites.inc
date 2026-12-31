@@ -1,7 +1,7 @@
 // Written by plugin/sites.py from sites.txt: places, lengths and checksums; none of the game's code
 CALLSITE(CreateDevice, "device", 0x1d17879)
 MIDSITE(PresentFrame, "device", 0x1d0b692, 7, 0xb5ab46f1, 7, 3)
-MIDSITE(PresentBarrier, "device", 0x1d0b6a0, 10, 0xa8230374, 10, 2)
+MIDSITE(PresentBarrier, "presentbarrier", 0x1d0b6a0, 10, 0xa8230374, 10, 2)
 WRAPSITE(TemporalData, "jitter", 0x1d22a10, 6, 0xbf200ec8, 2, 0, 4, 0)
 WRAPSITE(OnIdle, "frame", 0xd38e60, 5, 0x5b9a5c9b, 5, 0)
 CALLSITE(IdleLoadedCells, "frame", 0xd39232)

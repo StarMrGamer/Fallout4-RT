@@ -224,6 +224,13 @@ With the unchanged executable pull request 7 is missing, and nothing else.
 |---|---|---|
 | The setup works when its folder and Windows' temporary folder are on different drives (issue 20); it blames the game's shader archive only when that is what cannot be read | none | `devtools/shaders/extract.py`, `package.py`; `rhi/setup/setup.ps1` |
 
+**1.4.3** added:
+
+| Change | Switch | Where |
+|---|---|---|
+| Runs beside High FPS Physics Fix, a plugin of the script extender (issue 21). Of our 109 places it changes two before us, `PresentBarrier` and `LockpickMouse`. The first now has a group of its own, so that the renderer starts without it; when the plugin is found, the group `frametime` (17 places) is left out | `F4RHI_HOOKS_OFF` | `rhi/hooks/patches.cpp`, `sites.inc`, `sites.txt` |
+| The setup tells a shader archive of another game version (186 blocks instead of 185) from a damaged one, and no longer advises Steam's "Verify" | none | `devtools/shaders/extract.py` (code 4), `rhi/setup/setup.ps1` |
+
 ---
 
 ## 2. Architecture
