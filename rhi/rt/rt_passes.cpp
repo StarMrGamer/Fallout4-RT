@@ -370,7 +370,6 @@ void Passes::Denoise(ID3D12GraphicsCommandList4* list, const char* what, UINT sc
 
 void Passes::Shadow(ID3D12GraphicsCommandList4* list)
 {
-    const bool wasReset = reset_; if (shLast_ + 1 != cur_) reset_ = true; shLast_ = cur_;   // did not run last frame (a sun without light): its history is of another time
     Tex* srv[kSrvs - 4] = { &geo_[cur_ & 1] }; Tex* uav[kUavs] = { &shRaw_, nullptr, nullptr };
     const bool hand = Outside(HAND_SUN);
     Dispatch(list, P_SHADOW, "shadow trace", rw_, rh_, srv, uav, 0, 0, 0, nullptr, hand ? 0x100u : 0u);
@@ -380,7 +379,7 @@ void Passes::Shadow(ID3D12GraphicsCommandList4* list)
         const HandOver h = { HAND_SUN, shRaw_.r.Get(), nullptr, shFilt_[0].r.Get(), nullptr, rw_, rh_, 1, reset_, &frame_.c };
         if (outside(list, h)) outsideRan_ |= HAND_SUN;
         Restore(list);
-        if (outsideRan_ & HAND_SUN) { Use(list, shFilt_[0], kRead); shadowResult_ = shFilt_[0].r.Get(); reset_ = wasReset; return; }
+        if (outsideRan_ & HAND_SUN) { Use(list, shFilt_[0], kRead); shadowResult_ = shFilt_[0].r.Get(); return; }
     }
     if (settings.denoise && settings.nrdShadow && nrdBegun_ && !hand) {   // SIGMA; its result lands where the own denoiser's would
         rtnrd::ShadowArgs a; a.trace = shRaw_.r.Get(); memcpy(a.toLight, frame_.c.toSun, sizeof a.toLight); a.frames = settings.nrdShadowFrames; a.label = "shadow nrd";
@@ -389,7 +388,6 @@ void Passes::Shadow(ID3D12GraphicsCommandList4* list)
     }
     if (settings.denoise && !(nrdRan_ & 1)) Denoise(list, "shadow", 1, shRaw_, shHist_, shMom_, shFilt_, geo_, settings.shadowHistory, settings.shadowClamp, settings.shadowAtrous, settings.shadowSigma, &out);
     Use(list, *out, kRead); shadowResult_ = out->r.Get();
-    reset_ = wasReset;
 }
 
 void Passes::Gi(ID3D12GraphicsCommandList4* list)
