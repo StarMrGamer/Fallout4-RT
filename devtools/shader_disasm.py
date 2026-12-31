@@ -108,7 +108,7 @@ def main(argv):
         print(__doc__)
         return 2
     out_folder = os.path.abspath(out_folder)
-    if os.path.commonpath([out_folder.lower(), REPO.lower()]) == REPO.lower():
+    if (os.path.normcase(out_folder) + os.sep).startswith(os.path.normcase(REPO).rstrip(os.sep) + os.sep):   # (os.path.commonpath raises for another drive)
         raise SystemExit("--out is inside the repository; disassembly is game content and must stay outside it")
     os.makedirs(out_folder, exist_ok=True)
     stage = arguments[2]

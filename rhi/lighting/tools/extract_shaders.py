@@ -39,8 +39,8 @@ def main(argv):
         return 2
     out = os.path.abspath(args[1])
     local = os.path.join(REPO, ".local")
-    inside_repo = os.path.commonpath([out.lower(), REPO.lower()]) == REPO.lower()
-    if inside_repo and os.path.commonpath([out.lower(), local.lower()]) != local.lower():
+    within = lambda folder: (os.path.normcase(out) + os.sep).startswith(os.path.normcase(folder).rstrip(os.sep) + os.sep)   # (os.path.commonpath raises for another drive)
+    if within(REPO) and not within(local):
         raise SystemExit("the output folder is inside the repository but not under .local/")
     os.makedirs(out, exist_ok=True)
     inventory = load("shader_inventory")

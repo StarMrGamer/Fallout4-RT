@@ -10,6 +10,17 @@ only, like the versions before: no game file, no executable, no third-party SDK 
 In short: 1.4 is the first version made for AMD cards as well. It adds AMD's Ray Regeneration, repairs the crash with sun shafts, repairs seven
 animation bugs of the original game, and takes in four of StarMrGamer's pull requests. Everything 1.3 brought is in it; the list is [below](#what-13-brought).
 
+## New in 1.4.2
+
+### The setup works from every drive
+
+With 1.4.1 unpacked on drive D:, the setup stopped and said "Shaders.ba2 is missing or damaged". The file was fine: two of our scripts could not handle a setup folder
+and a temporary folder on different drives. Repaired, and tested with the setup, the game and the temporary folder on different drives. Thanks to itsMarkH for the report
+with the log ([issue 20](https://github.com/theSchizz92/Fallout4-RT/issues/20)); shiwng sent the same repair in pull request 23. If a shader step fails for another
+reason, the setup now names its log instead of the game's file.
+
+Nothing else changed. If your 1.4.1 is installed and runs, you don't need this version.
+
 ## New in 1.4.1
 
 ### A download with a setup
@@ -168,7 +179,7 @@ If you build it yourself: as the README says under "Build" and "Install what you
 
 1. Build `f4rhi.dll` again and copy it over the old one. The shader package, the grass file and your `f4rhi.ini` stay.
 2. Build `Fallout4.exe` again too if you want the "Less waiting on the processor" part. Everything else works with the executable you have.
-3. The first line of `f4rhi.log` then says 1.4.1.
+3. The first line of `f4rhi.log` then says 1.4.2.
 4. For a first run without stutter make the list of shader combinations once: `python -I devtools\pso_scan.py auto "<game>\Data" "<game>\f4rhi_pso_plan.bin"`.
 
 ### Coming from 1.2
@@ -323,6 +334,7 @@ variable only.
 
 | Version | | What changed |
 |---|---|---|
+| 1.4.2 | 30 December 2026 | the setup works from every drive |
 | 1.4.1 | 30 December 2026 | a download with a setup, for the unchanged `Fallout4.exe`; all shader combinations prepared at the first start, so no stutter in new places; the log is written in the background |
 | 1.4.0 | 30 December 2026 | AMD's Ray Regeneration; sun shafts no longer crash an AMD card; metal reflections without an NVIDIA card; seven animation bugs repaired; ray tracing is cheaper; the version stands in the log and in the options window |
 | 1.3.3 | 28 December 2026 | upscale before effects, a switch for HDR |

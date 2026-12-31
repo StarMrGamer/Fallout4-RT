@@ -218,6 +218,12 @@ executable of 1.2.
 
 With the unchanged executable pull request 7 is missing, and nothing else.
 
+**1.4.2** added:
+
+| Change | Switch | Where |
+|---|---|---|
+| The setup works when its folder and Windows' temporary folder are on different drives (issue 20); it blames the game's shader archive only when that is what cannot be read | none | `devtools/shaders/extract.py`, `package.py`; `rhi/setup/setup.ps1` |
+
 ---
 
 ## 2. Architecture

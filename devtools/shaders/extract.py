@@ -73,9 +73,14 @@ def git_ignored(path):
         return False
 
 
+def in_repo(path):
+    """Also for a path on another drive, where os.path.commonpath raises."""
+    return (os.path.normcase(path) + os.sep).startswith(os.path.normcase(REPO).rstrip(os.sep) + os.sep)
+
+
 def safe_output(path):
     path = os.path.abspath(path)
-    if os.path.commonpath([path.lower(), REPO.lower()]) == REPO.lower() and not git_ignored(path):
+    if in_repo(path) and not git_ignored(path):
         raise SystemExit("%s is inside the repository and not ignored by git; shader output is game data" % path)
     return path
 
@@ -106,13 +111,17 @@ def main(argv):
         raise SystemExit("--game is needed: the folder of your Fallout 4, version 1.10.163")
     out = safe_output(out)
     inventory = load_module("shader_inventory", os.path.join(os.path.dirname(HERE), "shader_inventory.py"))
-    name, data = load_package(game)
-    blocks, problem = inventory.walk(data)
-    if problem:
-        raise SystemExit("package walk failed: " + problem)
     expected = inventory.expected_blocks()
-    if len(expected) != len(blocks):
-        raise SystemExit("the package has %d blocks, the loader reads %d" % (len(blocks), len(expected)))
+    try:
+        name, data = load_package(game)
+        blocks, problem = inventory.walk(data)
+        if problem:
+            raise SystemExit("package walk failed: " + problem)
+        if len(expected) != len(blocks):
+            raise SystemExit("the package has %d blocks, the loader reads %d" % (len(blocks), len(expected)))
+    except (Exception, SystemExit) as error:   # code 3: it is the game's archive, nothing else (rhi/setup/setup.ps1 tells the player so)
+        print("the game's shader archive cannot be used: %s: %s" % (type(error).__name__, error), file=sys.stderr)
+        return 3
     os.makedirs(os.path.join(out, "blobs"), exist_ok=True)
     records = []
     unique = {}

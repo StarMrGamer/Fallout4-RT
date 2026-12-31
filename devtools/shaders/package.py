@@ -96,9 +96,14 @@ def git_ignored(path):
         return False
 
 
+def in_repo(path):
+    """Also for a path on another drive, where os.path.commonpath raises."""
+    return (os.path.normcase(path) + os.sep).startswith(os.path.normcase(REPO).rstrip(os.sep) + os.sep)
+
+
 def safe_output(path):
     path = os.path.abspath(path)
-    if os.path.commonpath([path.lower(), REPO.lower()]) == REPO.lower() and not git_ignored(path):
+    if in_repo(path) and not git_ignored(path):
         raise SystemExit("%s is inside the repository and not ignored by git; the package is game data" % path)
     return path
 

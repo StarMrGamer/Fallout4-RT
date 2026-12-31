@@ -49,7 +49,7 @@ function Invoke-Shaders([string]$Work) {   # your game's shaders for Direct3D 12
     foreach ($s in $steps) {
         Tell $s[0] $s[1]; $log = & { $ErrorActionPreference = 'Continue'; & $python -I -B (Join-Path $scripts $s[2]) @($s | Select-Object -Skip 3) 2>&1 | ForEach-Object { "$_" } }; $code = $LASTEXITCODE
         [IO.File]::AppendAllText("$Records\setup.log", "== $($s[2..9] -join ' ')`r`n$($log -join "`r`n")`r`n")
-        if ($code -and $s[2] -eq 'extract.py') { throw 'Data\Fallout4 - Shaders.ba2 is missing or damaged. Repair the game in its store (Steam: "Verify integrity of game files"), then try again.' }
+        if ($code -eq 3 -and $s[2] -eq 'extract.py') { throw 'Data\Fallout4 - Shaders.ba2 is missing or damaged. Repair the game in its store (Steam: "Verify integrity of game files"), then try again.' }
         if ($code) { throw "The shaders could not be prepared ($($s[2]), code $code). The details are in $Records\setup.log" }
         if ($s[2] -eq 'extract.py' -and ([IO.File]::ReadAllText("$Work\manifest.json") -notmatch 'b8ddf1ce40d90636104f5b54f2f0b307')) { throw 'Data\Fallout4 - Shaders.ba2 is not the one of Fallout 4 1.10.163. Repair the game in its store (Steam: "Verify integrity of game files"), then try again.' }
     }

@@ -5,7 +5,7 @@ You need **Fallout 4 for PC, version 1.10.163**. The newer versions that Steam i
 For ray tracing you need a GeForce RTX, a
 Radeon RX 6000 or newer, or an Intel Arc GPU.
 
-1. Open the [releases page](https://github.com/theSchizz92/Fallout4-RT/releases) and download `Fallout4-RT-1.4.1.zip`.
+1. Open the [releases page](https://github.com/theSchizz92/Fallout4-RT/releases) and download `Fallout4-RT-1.4.2.zip`.
 2. Unpack the zip file (right-click, "Extract All").
 3. Close Fallout 4 and double-click `Install.cmd` in the unpacked folder.
 4. Check the game folder and click "Install". It takes one to two minutes.
@@ -20,7 +20,7 @@ on your PC, from your own copy. If something is wrong, look at `f4rhi.log` in th
 
 | Branch | What it is |
 |---|---|
-| [`f4rhi-1.4`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) | **the current version, this page: 1.4.1, 12/30/2026.** New fixes go here. [Release notes](docs/release/RELEASE_NOTES_1.4.md) |
+| [`f4rhi-1.4`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.4) | **the current version, this page: 1.4.2, 12/30/2026.** New fixes go here. [Release notes](docs/release/RELEASE_NOTES_1.4.md) |
 | [`f4rhi-1.3`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.3) | **outdated, no more fixes.** Everything in it is in 1.4. [Release notes](docs/release/RELEASE_NOTES_1.3.md) |
 | [`fallout-classic`](https://github.com/theSchizz92/Fallout4-RT/tree/fallout-classic) | Fallout 4 played like the first two Fallouts, on top of version 1.2. It gets fixes of its own |
 | [`f4rhi-1.2`](https://github.com/theSchizz92/Fallout4-RT/tree/f4rhi-1.2) | **outdated, no more fixes.** No metal, and all our settings as rows in the game's own list. [Release notes](docs/release/RELEASE_NOTES_1.2.md) |
@@ -49,6 +49,11 @@ out in Direct3D 12 by a module of our own (`f4rhi.dll`, source in `rhi\`), and o
 - fixes for running above 60 frames a second and under a render scale (timer, loading screens, Pip-Boy, pause menu,
   VATS, sun glare);
 - our settings in a window of their own, opened from the game's Settings > Display or with F10.
+
+### New in 1.4.2
+
+- **The setup works from every drive.** 1.4.1's setup stopped with "Shaders.ba2 is missing or damaged" when it was unpacked on another drive than Windows' temporary folder,
+  on D: for example. Found by itsMarkH. If your 1.4.1 is installed and runs, you don't need this version.
 
 ### New in 1.4.1
 
