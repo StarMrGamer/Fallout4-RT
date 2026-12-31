@@ -3,7 +3,7 @@
 You need **Fallout 4 for PC, version 1.10.163**. The newer versions that Steam installs today do not work, but the old release can be downloaded from Steam using Steam's Console. Use this guide to help: https://forums.nexusmods.com/topic/13494967-downgrading-fallout-4-from-1109840-to-1101630-steam/  
 
 Did you go back to 1.10.163 with a downgrade tool? Then look at `Data\Fallout4 - Shaders.ba2`: right-click, Properties, "Size". It has to be **12,795,022 bytes**. Some tools leave
-the newer file there, and the setup cannot use it; take that one file from the 1.10.163 download of the guide. Don't use Steam's "Verify integrity of game files": it installs the
+the newer file there, and the setup cannot use it; take that one file from the 1.10.163 download of the guide and replace the newer Shaders.ba2 with it. Don't use Steam's "Verify integrity of game files": it installs the
 newest version of the game again.
 
 For ray tracing you need a GeForce RTX, a
